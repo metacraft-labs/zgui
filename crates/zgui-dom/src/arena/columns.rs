@@ -32,6 +32,7 @@ use zgui_arena::{DomainId, PagedVec, SlotVec};
 
 use crate::id::node_key::NodeKey;
 use crate::mutate::filter::StateMaskSlot;
+use crate::node::element::name::ElementName;
 use crate::side::a11y_key::A11yKey;
 use crate::side::anim::AnimSlot;
 use crate::side::attrs::AttrMap;
@@ -80,6 +81,9 @@ pub struct Columns {
     pub a11y_key: SlotVec<NodeKey, A11yKey>,
     /// Which custom properties this node's rules read, own and below.
     pub readers: SlotVec<NodeKey, crate::side::readers::Readers>,
+    /// The name type selectors match this element by, when it is not the element's own name: the
+    /// HTML tag a consumer created a renamed element for. See [`crate::Edit::create_typed_element`].
+    pub type_names: PagedVec<NodeKey, Option<ElementName>>,
 }
 
 impl Columns {
@@ -105,6 +109,7 @@ impl Columns {
             paint_key: SlotVec::for_domain(domain),
             a11y_key: SlotVec::for_domain(domain),
             readers: SlotVec::for_domain(domain),
+            type_names: PagedVec::for_domain(domain),
         }
     }
 
@@ -125,6 +130,7 @@ impl Columns {
             + self.anim.pages()
             + self.paint.pages()
             + self.state_mask.pages()
+            + self.type_names.pages()
     }
 
     /// Drops everything stored for one node, across every column.
@@ -149,6 +155,7 @@ impl Columns {
         self.paint_key.remove(key);
         self.a11y_key.remove(key);
         self.readers.remove(key);
+        self.type_names.clear(key);
     }
 
     /// Drops every sparse page nothing is stored on any more.
@@ -170,6 +177,7 @@ impl Columns {
         self.anim.compact_by(Option::is_none);
         self.paint.compact_by(Option::is_none);
         self.state_mask.compact_by(Option::is_none);
+        self.type_names.compact_by(Option::is_none);
     }
 }
 

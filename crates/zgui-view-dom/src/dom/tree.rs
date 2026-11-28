@@ -49,10 +49,14 @@ impl DocumentDom {
             for (at, node) in template.nodes.iter().enumerate() {
                 let index = match &node.kind {
                     TemplateKind::Element(name) => {
-                        let el = if self.is_replaced_tag(name) {
-                            edit.create_replaced_element(*name)
-                        } else {
-                            edit.create_element(*name)
+                        let replaced = self.is_replaced_tag(name);
+                        let el = match (node.type_name, replaced) {
+                            (Some(type_name), true) => {
+                                edit.create_typed_replaced_element(*name, type_name)
+                            }
+                            (Some(type_name), false) => edit.create_typed_element(*name, type_name),
+                            (None, true) => edit.create_replaced_element(*name),
+                            (None, false) => edit.create_element(*name),
                         };
                         if !node.classes.is_empty() {
                             edit.set_classes(el, &node.classes);

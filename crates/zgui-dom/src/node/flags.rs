@@ -18,6 +18,8 @@ bitflags::bitflags! {
         const IS_REPLACED = 1 << 2;
         /// This node can hold keyboard focus.
         const FOCUSABLE   = 1 << 3;
+        /// This element is matched by a type name of its own rather than its element name.
+        const TYPE_NAMED  = 1 << 4;
     }
 }
 

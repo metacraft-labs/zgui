@@ -74,13 +74,26 @@ impl<'doc> Node<'doc> {
             .map(|index| self.sibling(index))
     }
 
-    /// This element's tag name, borrowed from the record rather than rebuilt.
+    /// The name type selectors match this element by, borrowed rather than rebuilt.
+    ///
+    /// The element's own name, unless it was created with a type name of its own: the HTML tag a
+    /// consumer renamed it from (see [`crate::Edit::create_typed_element`]). The style engine keys
+    /// its rules by this one name, so an element created as `button` and named `control` is matched
+    /// by `button` and not by `control`, as a style sheet written for the web expects.
     ///
     /// Selector matching compares the name once per candidate, so handing back a reference into the
     /// record is the difference between a pointer comparison and constructing an interned string on
-    /// every test.
+    /// every test. The type-name column is read only for an element flagged as having one.
     pub fn tag_name(self) -> &'doc ElementName {
-        self.record().local_name()
+        let record = self.record();
+        if record
+            .flags()
+            .contains(crate::node::flags::NodeFlags::TYPE_NAMED)
+            && let Some(Some(name)) = self.store().columns().type_names.get(record.key())
+        {
+            return name;
+        }
+        record.local_name()
     }
 
     /// Whether this is a custom element: one whose implementation reads its style in its own

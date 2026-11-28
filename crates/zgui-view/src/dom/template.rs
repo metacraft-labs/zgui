@@ -70,6 +70,9 @@ pub struct TemplateNode {
     pub attributes: Vec<(AttrName, String)>,
     /// The element's inline declarations.
     pub style: Option<StyleId>,
+    /// The name type selectors match the element by, when it is not its own name; see
+    /// [`Dom::create_typed_element`](super::Dom::create_typed_element).
+    pub type_name: Option<ElementName>,
 }
 
 impl TemplateNode {
@@ -81,6 +84,7 @@ impl TemplateNode {
             classes: Vec::new(),
             attributes: Vec::new(),
             style: None,
+            type_name: None,
         }
     }
 
@@ -92,6 +96,7 @@ impl TemplateNode {
             classes: Vec::new(),
             attributes: Vec::new(),
             style: None,
+            type_name: None,
         }
     }
 }

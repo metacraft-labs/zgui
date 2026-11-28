@@ -9,6 +9,19 @@ use crate::id;
 
 impl DocumentDom {
     /// Creates a node of `kind` called `name`, outside the document.
+    /// Creates an element matched by `type_name`; see `Dom::create_typed_element`.
+    pub(crate) fn create_typed(&self, name: ElementName, type_name: ElementName) -> NodeId {
+        let replaced = self.is_replaced_tag(&name);
+        let index = self.edit(|edit| {
+            if replaced {
+                edit.create_typed_replaced_element(name, type_name)
+            } else {
+                edit.create_typed_element(name, type_name)
+            }
+        });
+        id::to_view(self.document().store().key_of(index))
+    }
+
     pub(crate) fn create(&self, kind: NodeKind, name: ElementName) -> NodeId {
         let replaced = kind == NodeKind::Element && self.is_replaced_tag(&name);
         let index = self.edit(|edit| match kind {

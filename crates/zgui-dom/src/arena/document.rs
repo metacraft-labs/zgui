@@ -323,7 +323,11 @@ impl Document {
     ///
     /// Panics if `index` names no live node of this document.
     pub fn set_flags(&mut self, index: NodeIndex, flags: NodeFlags) {
-        self.store().core(index).set_flags(flags);
+        // Whether the element has a type name is a fact of how it was created, not a flag a caller
+        // sets, so it survives.
+        let record = self.store().core(index);
+        let kept = record.flags() & NodeFlags::TYPE_NAMED;
+        record.set_flags((flags - NodeFlags::TYPE_NAMED) | kept);
     }
 
     /// Installs the source of declarations derived from markup attributes.

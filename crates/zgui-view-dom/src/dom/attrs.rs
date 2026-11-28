@@ -17,6 +17,10 @@ impl Dom for DocumentDom {
         self.create(NodeKind::Element, name)
     }
 
+    fn create_typed_element(&self, name: ElementName, type_name: ElementName) -> NodeId {
+        self.create_typed(name, type_name)
+    }
+
     fn create_text(&self, data: &str) -> NodeId {
         let node = self.create(NodeKind::Text, ElementName::new("#text"));
         if !data.is_empty() {

@@ -44,6 +44,45 @@ impl Edit<'_> {
         self.create(NodeKind::Element, name)
     }
 
+    /// Creates a detached element that type selectors match by `type_name` rather than `name`.
+    ///
+    /// For a consumer that gives an element of a document language a zgui element's behaviour
+    /// under zgui's name: an HTML `button` created as a `control`, an `input` as a `field`. Its
+    /// style sheets name the HTML tag, so the element is matched by that and not by the zgui name;
+    /// everything else about it, its behaviour included, follows `name`. When the two are equal
+    /// this is [`Edit::create_element`].
+    pub fn create_typed_element(
+        &mut self,
+        name: InternedName,
+        type_name: InternedName,
+    ) -> NodeIndex {
+        let node = self.create(NodeKind::Element, name);
+        self.name_type(node, name, type_name);
+        node
+    }
+
+    /// [`Edit::create_replaced_element`], matched by `type_name`; see
+    /// [`Edit::create_typed_element`].
+    pub fn create_typed_replaced_element(
+        &mut self,
+        name: InternedName,
+        type_name: InternedName,
+    ) -> NodeIndex {
+        let node = self.create_replaced_element(name);
+        self.name_type(node, name, type_name);
+        node
+    }
+
+    /// Gives a node created a moment ago its type name, unless it is its own name.
+    fn name_type(&mut self, node: NodeIndex, name: InternedName, type_name: InternedName) {
+        if type_name == name {
+            return;
+        }
+        let key = self.store().core(node).key();
+        *self.store().columns_mut().type_names.get_mut(key) = Some(ElementName::new(type_name));
+        set_flag(self.store(), node, NodeFlags::TYPE_NAMED, true);
+    }
+
     /// Creates a detached element whose content comes from outside the document.
     ///
     /// The replaced flag is part of creation rather than a later write because box building keys

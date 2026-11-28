@@ -63,6 +63,17 @@ pub trait Dom {
     /// Creates an element named `name`, detached from any parent.
     fn create_element(&self, name: ElementName) -> NodeId;
 
+    /// Creates an element named `name` that type selectors match as `type_name`.
+    ///
+    /// For a document language whose elements take a zgui element's behaviour under zgui's name:
+    /// an HTML `button` is created as a `control`, and its style sheets say `button`. The element
+    /// behaves as `name` and is matched by `type_name` alone. A tree that keeps no styles has no
+    /// type selectors to answer, so the default creates the element by `name`.
+    fn create_typed_element(&self, name: ElementName, type_name: ElementName) -> NodeId {
+        let _ = type_name;
+        self.create_element(name)
+    }
+
     /// Creates a text node holding `data`, detached from any parent.
     fn create_text(&self, data: &str) -> NodeId;
 
@@ -196,7 +207,10 @@ pub trait Dom {
         for node in &template.nodes {
             let created = match &node.kind {
                 TemplateKind::Element(name) => {
-                    let el = self.create_element(*name);
+                    let el = match node.type_name {
+                        Some(type_name) => self.create_typed_element(*name, type_name),
+                        None => self.create_element(*name),
+                    };
                     if !node.classes.is_empty() {
                         self.set_classes(el, &node.classes);
                     }
