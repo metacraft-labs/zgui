@@ -59,6 +59,11 @@ pub(crate) struct Batch {
     /// filled together, in [`Edit::remove`](crate::Edit::remove), and each is emptied by its own
     /// consumer.
     pub(crate) detached: Vec<crate::id::node_key::NodeIndex>,
+    /// The fields and editors whose `:placeholder-shown` answer may have changed in this batch.
+    ///
+    /// The answer is folded into the state word once, when the batch closes, so that a batch that
+    /// replaces a field's text node with another one does not show the placeholder in between.
+    pub(crate) placeholders: Vec<crate::id::node_key::NodeIndex>,
 }
 
 /// What a document calls when a change made outside a frame needs a frame to show it.

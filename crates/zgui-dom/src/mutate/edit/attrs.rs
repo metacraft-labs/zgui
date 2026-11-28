@@ -128,6 +128,9 @@ impl Edit<'_> {
         if matters {
             ancestors::mark(store, node, Dirty::RESTYLE);
         }
+        if name.as_str() == crate::stylo::element::placeholder::PLACEHOLDER_ATTR {
+            self.note_placeholder(node);
+        }
     }
 
     /// `node`'s classes, copied out so that the store can be written while they are held.

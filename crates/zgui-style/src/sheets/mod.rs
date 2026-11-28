@@ -4,6 +4,7 @@
 //! |---|---|
 //! | [`origin`] | which of the three cascade origins a sheet belongs to |
 //! | [`parse`] | source text to a parsed sheet, including what an `@import` names |
+//! | [`placeholder_alias`] | `::-webkit-input-placeholder` read as `::placeholder` |
 //! | [`set`] | which sheets are installed, in what order, and what a dropped handle means |
 //! | [`replace`] | rewriting a sheet's text without moving it in the cascade |
 //! | [`errors`] | what the parser dropped, and where |
@@ -17,6 +18,7 @@ pub mod faces;
 pub mod loader;
 pub mod origin;
 pub mod parse;
+pub mod placeholder_alias;
 pub mod replace;
 pub mod set;
 pub mod ua;

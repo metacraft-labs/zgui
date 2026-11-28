@@ -8,6 +8,7 @@
 //! | `custom_reader` | a custom property change reaching a custom element that names no `var()` |
 //! | `negation` | a complex selector inside `:not()` as its ancestor and attribute move |
 //! | `moved` | an element that moved between its animation mark and the restyle |
+//! | `placeholder` | the `::placeholder` of a field and an editor, and when it shows |
 //! | `scope` | the marks a restyle never turns into engine work |
 //! | `settling` | where a transition leaves the element's own style once it has finished |
 //! | `sharing` | equal cascade results under different parents taking one style's groups |
@@ -44,6 +45,8 @@ mod moved;
 mod negation;
 #[path = "restyle/pass.rs"]
 mod pass;
+#[path = "restyle/placeholder.rs"]
+mod placeholder;
 #[path = "restyle/scope.rs"]
 mod scope;
 #[path = "restyle/settling.rs"]

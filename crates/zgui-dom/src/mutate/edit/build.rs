@@ -192,6 +192,7 @@ impl Edit<'_> {
         // What the subtree already owed reaches its new ancestors only here.
         ancestors::splice(store, child);
         note_root(self.document(), child, parent);
+        self.note_placeholder(parent);
     }
 
     /// Takes `node` and everything below it out of the document.
@@ -253,6 +254,7 @@ impl Edit<'_> {
             set_flag(store, node, NodeFlags::IS_ROOT, false);
             store.invalidate_state_mask(node);
         }
+        self.note_placeholder(parent);
     }
 }
 

@@ -707,6 +707,7 @@ fn compute_style<'doc>(
     {
         traversal.note_refreshed(element.index());
     }
+    crate::driver::placeholder::apply(context, element, &mut new_styles);
     let mut hint = element.finish_restyle(context, data, new_styles, important_rules_changed);
     // The engine skips an animation of no length, and cancels one whose duration became `0s`.
     if !context.shared.traversal_flags.for_animation_only()

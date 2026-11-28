@@ -82,6 +82,17 @@ overlay_root > [data-layer=popover] { z-index: 20; }
 overlay_root > [data-layer=modal]   { z-index: 30; }
 overlay_root > [data-layer=toast]   { z-index: 40; }
 
+/* A field or an editor shows its `placeholder` attribute while it is empty, in a box the style
+   engine places over the element's padding box. The element is positioned so that it contains that
+   box. `darkgray` is the colour a browser shows a placeholder in unless a sheet sets one, and a
+   field keeps its placeholder on one line, as a browser's `input` does. A consumer that writes
+   HTML creates a field as `input` and an editor as `textarea`, and type selectors match those
+   names, so the rules name both. */
+field[placeholder], editor[placeholder],
+input[placeholder], textarea[placeholder] { position: relative; }
+::placeholder                             { color: darkgray; }
+field::placeholder, input::placeholder    { white-space: pre; }
+
 :focus-visible { outline: 2px solid var(--zgui-ring); outline-offset: 2px; }
 :disabled      { pointer-events: none; }
 ::selection    { background-color: var(--zgui-selection); color: var(--zgui-selection-text); }

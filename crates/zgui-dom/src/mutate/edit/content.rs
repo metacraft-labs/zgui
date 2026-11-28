@@ -46,6 +46,7 @@ impl Edit<'_> {
         {
             let (store, batch) = self.parts();
             batch.structure.record_emptiness_change(store, parent);
+            self.note_placeholder(parent);
         }
 
         crate::text::node::set_text(self.store(), node, text);

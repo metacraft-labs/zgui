@@ -48,6 +48,7 @@ impl ParseContext<'_> {
         media: ServoArc<Locked<MediaList>>,
     ) -> Stylesheet {
         let css = crate::sheets::webkit_scrollbar::rewrite(css);
+        let css = crate::sheets::placeholder_alias::rewrite(&css);
         Stylesheet::from_str(
             &css,
             self.url.clone(),

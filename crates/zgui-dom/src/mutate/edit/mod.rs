@@ -50,6 +50,7 @@ pub mod custom_state;
 pub mod guard;
 pub mod interaction;
 pub mod listeners;
+pub mod placeholder;
 pub mod session;
 pub mod style;
 
@@ -348,6 +349,7 @@ impl Document {
             // SAFETY: the write token is held by the guard calling this, and the two references are
             // into separate allocations. Both end with this block.
             let (store, batch) = unsafe { (self.store_exclusive(), self.edit_state().batch()) };
+            placeholder::fold(store, batch);
             batch.structure.close(store, &mut batch.hints);
             batch.hints.apply(store);
         }

@@ -11,6 +11,7 @@
 //! | [`tree`] | the chain the traversal descends, and the names an element is known by |
 //! | [`data`] | establishing, clearing and borrowing the engine's per-element data |
 //! | [`state`] | interaction state, language and custom states |
+//! | [`placeholder`] | the placeholder text a field or an editor shows while it is empty |
 //! | [`pseudo`] | which pseudo-elements are worth resolving a style for |
 //! | [`animation`] | why the engine owns none of this framework's animations |
 //! | [`damage`] | the pipeline stages a layout-affecting change costs |
@@ -32,6 +33,7 @@
 pub mod animation;
 pub mod damage;
 pub mod data;
+pub mod placeholder;
 pub mod pseudo;
 pub mod state;
 pub mod tree;
