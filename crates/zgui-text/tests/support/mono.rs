@@ -38,6 +38,9 @@ pub(crate) struct MonoLayout {
     pub(crate) clusters: Vec<Cluster>,
     /// The last break's line ranges, as cluster indices.
     pub(crate) lines: Vec<(usize, usize)>,
+    /// The inline boxes each of those lines holds: an index into the paragraph's boxes, and the
+    /// advance before the box on its line.
+    pub(crate) placed: Vec<Vec<(usize, f32)>>,
 }
 
 /// The shaper.
@@ -70,8 +73,15 @@ impl ParagraphShaper for MonoShaper {
         }
 
         let widths = ContentWidths {
-            min: longest_word(content.text, CssPx(size.0 * ADVANCE_RATIO)),
-            max: CssPx(clusters.len() as f32 * size.0 * ADVANCE_RATIO),
+            min: longest_word(&clusters, content.boxes),
+            max: CssPx(
+                clusters.len() as f32 * size.0 * ADVANCE_RATIO
+                    + content
+                        .boxes
+                        .iter()
+                        .map(|geometry| geometry.width.0)
+                        .sum::<f32>(),
+            ),
         };
         ShapedParagraph::new(
             ParagraphKey::of(content),
@@ -83,6 +93,7 @@ impl ParagraphShaper for MonoShaper {
             MonoLayout {
                 clusters,
                 lines: Vec::new(),
+                placed: Vec::new(),
             },
         )
     }
@@ -98,8 +109,9 @@ impl ParagraphShaper for MonoShaper {
             zgui_text::Plan::Owed => {}
         }
         self.breaks += 1;
-        let lines = break_into_lines(&shaped.engine.clusters, request);
+        let (lines, placed) = break_into_lines(&shaped.engine.clusters, request);
         shaped.engine.lines = lines;
+        shaped.engine.placed = placed;
         let broken = assemble(shaped, request);
         shaped.remember(request.key(), broken.clone());
         broken
@@ -195,47 +207,162 @@ impl ParagraphShaper for MonoShaper {
 /// The style used when a paragraph holds no text runs at all.
 static FALLBACK: std::sync::LazyLock<TextStyle> = std::sync::LazyLock::new(TextStyle::initial);
 
-/// The widest run of non-space characters, which is the narrowest the paragraph can be.
-fn longest_word(text: &str, advance: CssPx) -> CssPx {
-    let longest = text
-        .split(' ')
-        .map(|word| word.chars().count())
-        .max()
-        .unwrap_or(0);
-    CssPx(longest as f32 * advance.0)
+/// One thing on a line, in logical order: a character's cluster or an inline box.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Item {
+    /// An index into the clusters.
+    Cluster(usize),
+    /// An index into the paragraph's boxes.
+    Box(usize),
 }
 
-/// Greedy line breaking: take a break at the last opportunity that still fits.
-fn break_into_lines(clusters: &[Cluster], request: &BreakRequest<'_>) -> Vec<(usize, usize)> {
+/// The clusters and the boxes in the order a line holds them. A box sits before the character at
+/// its offset, after every character and box before it; boxes at one offset keep their order.
+fn items(clusters: &[Cluster], boxes: &[InlineBoxGeometry]) -> Vec<Item> {
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by_key(|&index| boxes[index].offset);
+    let mut out = Vec::with_capacity(clusters.len() + boxes.len());
+    let mut next = 0;
+    for (index, cluster) in clusters.iter().enumerate() {
+        while next < order.len() && boxes[order[next]].offset <= cluster.offset {
+            out.push(Item::Box(order[next]));
+            next += 1;
+        }
+        out.push(Item::Cluster(index));
+    }
+    out.extend(order[next..].iter().map(|&index| Item::Box(index)));
+    out
+}
+
+/// The widest run between two break opportunities, which is the narrowest the paragraph can be: a
+/// word, or an atomic inline, which a line may break either side of. An edge of an inline box
+/// widens the word it sits in.
+fn longest_word(clusters: &[Cluster], boxes: &[InlineBoxGeometry]) -> CssPx {
+    let mut widest: f32 = 0.0;
+    let mut word: f32 = 0.0;
+    for item in items(clusters, boxes) {
+        match item {
+            Item::Box(index) if boxes[index].glued => word += boxes[index].width.0,
+            Item::Box(index) => {
+                widest = widest.max(word).max(boxes[index].width.0);
+                word = 0.0;
+            }
+            Item::Cluster(index) if clusters[index].breakable => {
+                widest = widest.max(word);
+                word = 0.0;
+            }
+            Item::Cluster(index) => word += clusters[index].advance.0,
+        }
+    }
+    CssPx(widest.max(word))
+}
+
+/// Greedy line breaking: take a break at the last opportunity that still fits, and overflow the
+/// line where there is none rather than split a word.
+///
+/// The opportunities are the engine's: after a space, and before and after an atomic inline, which
+/// CSS Text 3 §5.1 treats like an ideographic character. An edge of a nested inline box is glued:
+/// a start edge goes with what follows it and an end edge with what precedes it, and one of no
+/// width never breaks a line. A space hangs at the end of the line it ends (CSS Text 3 §4.1.2), so
+/// a wrapped line starts at its first word.
+///
+/// Returns each line's clusters as a range, and the boxes on it with the advance before each.
+fn break_into_lines(clusters: &[Cluster], request: &BreakRequest<'_>) -> Lines {
+    let boxes = request.boxes;
+    let items = items(clusters, boxes);
     let wrapping = request
         .runs
         .first()
         .is_none_or(|run| run.style.wrap_mode == WrapMode::Wrap);
-    let Some(limit) = request.max_advance.filter(|_| wrapping) else {
-        return vec![(0, clusters.len())];
+    let limit = request.max_advance.filter(|_| wrapping);
+    let width = |item: Item| match item {
+        Item::Cluster(index) => clusters[index].advance.0,
+        Item::Box(index) => boxes[index].width.0,
+    };
+    let atomic = |at: usize| matches!(items[at], Item::Box(index) if !boxes[index].glued);
+    let edge = |at: usize, opening: bool| matches!(items[at], Item::Box(index) if boxes[index].glued && boxes[index].opens == opening);
+    let space = |at: usize| matches!(items[at], Item::Cluster(index) if clusters[index].breakable);
+    let opportunity_before = |at: usize| {
+        if at == 0 || edge(at - 1, true) || edge(at, false) {
+            return false;
+        }
+        let mut left = at - 1;
+        while edge(left, false) {
+            if left == 0 {
+                return false;
+            }
+            left -= 1;
+        }
+        let mut right = at;
+        while right < items.len() && edge(right, true) {
+            right += 1;
+        }
+        space(left) || atomic(left) || (right < items.len() && atomic(right))
     };
 
-    let mut lines = Vec::new();
+    let mut ranges = Vec::new();
     let mut start = 0;
     let mut advance = request.indent().0;
     let mut last_opportunity = None;
-    for (index, cluster) in clusters.iter().enumerate() {
-        if cluster.breakable && index > start {
-            last_opportunity = Some(index);
-        }
-        if advance + cluster.advance.0 > limit.0 && index > start {
-            let split = last_opportunity.unwrap_or(index);
-            lines.push((start, split));
-            start = split;
-            advance = clusters[start..=index].iter().map(|c| c.advance.0).sum();
-            last_opportunity = None;
-        } else {
-            advance += cluster.advance.0;
+    // The advance of the spaces that end the line so far, which hang.
+    let mut hung = 0.0;
+    if let Some(limit) = limit {
+        for (at, &item) in items.iter().enumerate() {
+            if at > start && opportunity_before(at) {
+                last_opportunity = Some(at);
+            }
+            let glued = matches!(item, Item::Box(index) if boxes[index].glued);
+            let measured = if glued { advance - hung } else { advance };
+            let fits =
+                space(at) || (glued && width(item) == 0.0) || measured + width(item) <= limit.0;
+            if space(at) {
+                hung += width(item);
+            } else if !glued {
+                hung = 0.0;
+            }
+            if let Some(split) = last_opportunity.filter(|_| !fits && at > start) {
+                ranges.push((start, split));
+                start = split;
+                advance = items[start..=at].iter().map(|&held| width(held)).sum();
+                hung = 0.0;
+                last_opportunity = None;
+            } else {
+                advance += width(item);
+            }
         }
     }
-    lines.push((start, clusters.len()));
-    lines
+    ranges.push((start, items.len()));
+
+    // The clusters before each item, which turns an item range into a cluster range.
+    let mut before = Vec::with_capacity(items.len() + 1);
+    let mut count = 0;
+    for item in &items {
+        before.push(count);
+        if matches!(item, Item::Cluster(_)) {
+            count += 1;
+        }
+    }
+    before.push(count);
+    let mut lines = Vec::with_capacity(ranges.len());
+    let mut placed = Vec::with_capacity(ranges.len());
+    for (start, end) in ranges {
+        lines.push((before[start], before[end]));
+        let mut pen = 0.0;
+        let mut on_line = Vec::new();
+        for &item in &items[start..end] {
+            if let Item::Box(index) = item {
+                on_line.push((index, pen));
+            }
+            pen += width(item);
+        }
+        placed.push(on_line);
+    }
+    (lines, placed)
 }
+
+/// Each line's clusters as a half-open range, and the boxes on each line with the advance before
+/// each box on it.
+type Lines = (Vec<(usize, usize)>, Vec<Vec<(usize, f32)>>);
 
 /// Builds the geometry the caller reads, from the line ranges the last break produced.
 fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) -> BrokenParagraph {
@@ -247,37 +374,48 @@ fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) ->
     let mut widest: f32 = 0.0;
 
     for (index, (start, end)) in shaped.engine.lines.iter().copied().enumerate() {
-        let on_line: Vec<&InlineBoxGeometry> = shaped
-            .boxes()
+        let on_line: Vec<(&InlineBoxGeometry, f32)> = shaped.engine.placed[index]
             .iter()
-            .filter(|geometry| {
-                clusters
-                    .get(start)
-                    .is_none_or(|first| geometry.offset >= first.offset)
-                    && clusters
-                        .get(end)
-                        .is_none_or(|past| geometry.offset < past.offset)
-            })
+            .map(|&(at, before)| (&shaped.boxes()[at], before))
             .collect();
 
-        let ascent = on_line.iter().fold(strut.ascent(), |tallest, geometry| {
-            CssPx(tallest.0.max(geometry.shaper_height().0))
-        });
-        let descent = on_line.iter().fold(strut.descent(), |deepest, geometry| {
-            CssPx(deepest.0.max(geometry.below_baseline().0))
-        });
+        let ascent = on_line
+            .iter()
+            .fold(strut.ascent(), |tallest, (geometry, _)| {
+                CssPx(tallest.0.max(geometry.shaper_height().0))
+            });
+        let descent = on_line
+            .iter()
+            .fold(strut.descent(), |deepest, (geometry, _)| {
+                CssPx(deepest.0.max(geometry.below_baseline().0))
+            });
         let text_advance: f32 = clusters[start..end].iter().map(|c| c.advance.0).sum();
-        let box_advance: f32 = on_line.iter().map(|geometry| geometry.width.0).sum();
+        let box_advance: f32 = on_line.iter().map(|(geometry, _)| geometry.width.0).sum();
         let width = text_advance + box_advance;
         let indent = if index == 0 { request.indent().0 } else { 0.0 };
-        let offset = align_offset(request, CssPx(width + indent)).0 + indent;
+        // The spaces that end the line hang: they count in its width, as the engine counts them,
+        // and alignment places the line without them, as the engine does.
+        let spaces: f32 = clusters[start..end]
+            .iter()
+            .rev()
+            .take_while(|cluster| cluster.breakable)
+            .map(|cluster| cluster.advance.0)
+            .sum();
+        let hanging = if on_line.iter().any(|(geometry, before)| {
+            !geometry.glued && *before + geometry.width.0 > width - spaces
+        }) {
+            0.0
+        } else {
+            spaces
+        };
+        let offset = align_offset(request, CssPx(width - hanging + indent)).0 + indent;
 
         let baseline = CssPx(top.0 + ascent.0);
-        for geometry in on_line {
+        for (geometry, before) in on_line {
             boxes.push(InlineBoxPlacement {
                 id: geometry.id,
                 origin: Point::new(
-                    CssPx(offset),
+                    CssPx(offset + before),
                     CssPx(baseline.0 - geometry.shaper_height().0),
                 ),
                 line: index,
