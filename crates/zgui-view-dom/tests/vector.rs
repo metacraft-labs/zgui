@@ -199,10 +199,12 @@ fn key_of(drawing: &Drawing) -> (zgui_css::StructPtr, zgui_css::StructPtr) {
     (inherited, non_inherited)
 }
 
-/// `vector { fill: red }` is not a rule this build can honour, and the report is the only way an
-/// author finds out.
+/// `vector { fill: red }` is parsed now: the SVG paint properties travel as custom properties and
+/// paint a drawing written as child elements (`zgui_dom::side::svg_paint`). A drawing given as
+/// path notation takes its paint from `color` and the `--zgui-*` properties, so they change
+/// nothing for it.
 #[test]
-fn the_svg_paint_properties_are_reported_as_absent_and_change_nothing() {
+fn the_svg_paint_properties_are_parsed_and_leave_a_path_notation_drawing_as_it_was() {
     let mut drawing = Drawing::open(".chart { color: rgb(9, 9, 9) }");
     let before = drawing.paint();
 
@@ -216,17 +218,7 @@ fn the_svg_paint_properties_are_reported_as_absent_and_change_nothing() {
         drawing.sheets.push(handle);
         diagnostics
     };
-    assert_eq!(
-        diagnostics.len(),
-        3,
-        "one report per declaration this build has no property for: {diagnostics:?}"
-    );
-    assert!(
-        diagnostics
-            .iter()
-            .all(|report| report.message.contains("fill") || report.message.contains("stroke")),
-        "{diagnostics:?}"
-    );
+    assert_eq!(diagnostics.len(), 0, "nothing is dropped: {diagnostics:?}");
 
     drawing.restyle();
     let after = drawing.paint();

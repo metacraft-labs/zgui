@@ -57,6 +57,7 @@
 //! | [`driver`] | the traversal, and the set it collects |
 //! | [`deps`] | deciding that a change cannot affect any computed style |
 //! | [`damage`] | turning what the engine computed into what the frame owes |
+//! | [`inline_svg`] | the SVG document of a `vector` drawn from child elements and their computed paint |
 //!
 //! # What this crate does not decide
 //!
@@ -72,6 +73,7 @@ pub mod deps;
 pub mod device;
 pub mod driver;
 pub mod engine;
+pub mod inline_svg;
 pub mod sheets;
 
 pub mod parity;

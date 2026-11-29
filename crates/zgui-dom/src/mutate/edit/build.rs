@@ -193,6 +193,7 @@ impl Edit<'_> {
         ancestors::splice(store, child);
         note_root(self.document(), child, parent);
         self.note_placeholder(parent);
+        self.note_drawing(child);
     }
 
     /// Takes `node` and everything below it out of the document.
@@ -211,6 +212,9 @@ impl Edit<'_> {
         let Some(parent) = self.store().core(node).parent() else {
             return;
         };
+        if crate::side::svg_paint::drawing_root(self.document(), node).is_some() {
+            self.note_drawing(parent);
+        }
         self.take_out(node);
         let (store, batch) = self.parts();
         batch.removed.push(node);

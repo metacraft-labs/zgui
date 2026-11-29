@@ -27,6 +27,7 @@ pub mod props;
 pub mod readers;
 pub mod semantics;
 pub mod surface;
+pub mod svg_paint;
 
 pub use crate::side::a11y_key::A11yKey;
 pub use crate::side::anim::{AnimOverride, AnimSlot};

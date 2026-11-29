@@ -33,7 +33,9 @@ pub(super) fn drop_detached(document: &mut Document) {
 /// that are gone, and a document whose removals nobody takes would keep every root it ever lost.
 pub(super) fn forget_removed(document: &mut Document) {
     // SAFETY: an exclusive borrow of the document rules out any other reference into the cell.
-    unsafe { document.edit_state().batch() }.removed.clear();
+    let batch = unsafe { document.edit_state().batch() };
+    batch.removed.clear();
+    batch.drawings.clear();
 }
 
 /// Every node of every subtree the frame removed and did not put back, roots included.

@@ -156,10 +156,12 @@ pub static GAPS: &[Gap] = &[
         reason: "all twenty-one longhands are present in the engine's sources but generated only \
                  for another engine, so the group is not an active one in this build and every \
                  declaration using one is dropped at parse time",
-        instead: "say it on the drawing rather than in the sheet: `fill`, `stroke` and the rest are \
-                  read from the vector document's own attributes, so an icon that has to take a \
-                  colour from its surroundings takes it as a property of the view that renders it — \
-                  which is what the icon set ships and what `--zgui-*` custom properties feed",
+        instead: "for an inline SVG written as child elements of a `vector`, write them in the \
+                  sheet as usual: the eleven paint properties (`fill`, `stroke`, `stroke-width` and \
+                  the rest) are rewritten before parsing into `--zgui-svg-*` custom properties, and \
+                  the drawing is composed from the cascaded values (`zgui_dom::side::svg_paint`). \
+                  Elsewhere say it on the drawing: a vector document's own attributes, or the \
+                  `--zgui-*` custom properties a path-notation drawing reads",
         patch: "generate the group for this engine, then read the properties where vector content \
                 is emitted",
         owner: "the style engine, then zgui-paint",

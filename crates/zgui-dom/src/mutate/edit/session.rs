@@ -64,6 +64,12 @@ pub(crate) struct Batch {
     /// The answer is folded into the state word once, when the batch closes, so that a batch that
     /// replaces a field's text node with another one does not show the placeholder in between.
     pub(crate) placeholders: Vec<crate::id::node_key::NodeIndex>,
+    /// The `vector` elements whose drawing, written as child elements, changed: an attribute of
+    /// the element or of a part, or a part inserted or removed.
+    ///
+    /// A restyle reaches the parts it restyles by itself; these are the changes that restyle
+    /// nothing. See [`svg_paint`](crate::side::svg_paint).
+    pub(crate) drawings: Vec<crate::id::node_key::NodeIndex>,
 }
 
 /// What a document calls when a change made outside a frame needs a frame to show it.

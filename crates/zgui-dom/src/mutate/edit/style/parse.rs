@@ -40,8 +40,11 @@ fn base_url() -> UrlExtraData {
 /// Invalid declarations are dropped and the valid ones survive, exactly as they would in a
 /// stylesheet.
 pub(crate) fn attribute(css: &str) -> PropertyDeclarationBlock {
+    // The SVG paint properties are dropped by this build's parser; they travel as custom
+    // properties. See `side::svg_paint`.
+    let css = crate::side::svg_paint::rewrite_declarations(css);
     parse_style_attribute(
-        css,
+        &css,
         &base_url(),
         None,
         QuirksMode::NoQuirks,

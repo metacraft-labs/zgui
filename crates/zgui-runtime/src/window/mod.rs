@@ -491,6 +491,8 @@ pub struct Window {
     view_sheets: rustc_hash::FxHashMap<String, SheetHandle>,
     /// What loads the faces the window's sheets declare.
     font_faces: Option<FontFaceLoader>,
+    /// The `vector` elements whose document the frame composed from their child elements.
+    composed_drawings: rustc_hash::FxHashSet<zgui_dom::NodeKey>,
     /// The surface this frame is being built for.
     viewport: Viewport,
     /// The surface extent the viewport above was derived from, in device pixels.
@@ -881,6 +883,7 @@ impl Window {
             _sheets: sheets,
             view_sheets: rustc_hash::FxHashMap::default(),
             font_faces: options.font_faces.clone(),
+            composed_drawings: rustc_hash::FxHashSet::default(),
             viewport,
             scale,
             scheme: viewport.scheme,

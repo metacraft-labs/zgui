@@ -82,15 +82,15 @@ fn one_property_is_replaced_without_disturbing_the_others() {
     assert_eq!(declarations(&document, root), 1);
 }
 
-/// The whole point of the return value: `vector { fill: red }` has to be reportable, and a
+/// The whole point of the return value: `vector { marker-start: … }` has to be reportable, and a
 /// property gated to another engine is not a property this build has.
 #[test]
 fn a_property_this_build_does_not_have_is_refused_rather_than_dropped_silently() {
     let (document, root) = one();
     document
         .edit(&EverythingMatters, |edit| {
-            assert!(!edit.set_style_property(root, "fill", Some("red")));
-            assert!(!edit.set_style_property(root, "stroke-width", Some("2px")));
+            assert!(!edit.set_style_property(root, "marker-start", Some("none")));
+            assert!(!edit.set_style_property(root, "paint-order", Some("stroke")));
             assert!(!edit.set_style_property(root, "colour", Some("red")));
             assert!(!edit.set_style_property(root, "color", Some("not-a-colour")));
         })
@@ -292,4 +292,18 @@ fn the_kept_style_text_is_forgotten_once_a_declaration_is_written_alone() {
         document.store().style_attribute(root).as_deref(),
         Some("left: 0px; top: 1px;")
     );
+}
+
+/// An SVG paint property is gated to another engine too, and is carried as the custom property an
+/// inline SVG's drawing is composed from (`side::svg_paint`), so writing one lands.
+#[test]
+fn an_svg_paint_property_lands_as_the_custom_property_it_travels_in() {
+    let (document, root) = one();
+    document
+        .edit(&EverythingMatters, |edit| {
+            assert!(edit.set_style_property(root, "fill", Some("red")));
+            assert!(edit.set_style_property(root, "Stroke-Width", Some("2px")));
+        })
+        .expect("not poisoned");
+    assert_eq!(declarations(&document, root), 2);
 }

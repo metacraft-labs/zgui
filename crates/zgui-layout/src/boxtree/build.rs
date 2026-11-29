@@ -317,7 +317,15 @@ impl Builder<'_> {
             containing_block
         };
 
-        let mut children = self.children_of(index, style, inner_cb);
+        // A `vector` element's child elements are the drawing it paints, written as elements
+        // (see `zgui_dom::side::svg_paint`), and generate no boxes, as the children of an inline
+        // `<svg>` generate no CSS boxes in a browser.
+        let mut children =
+            if self.document.node(index).tag_name().as_str() == zgui_dom::side::svg_paint::ROOT {
+                Vec::new()
+            } else {
+                self.children_of(index, style, inner_cb)
+            };
 
         let document_node = self.document.node(index);
         if let Some(before) = document_node.before_style() {

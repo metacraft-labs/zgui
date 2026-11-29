@@ -49,6 +49,13 @@ impl ParseContext<'_> {
     ) -> Stylesheet {
         let css = crate::sheets::webkit_scrollbar::rewrite(css);
         let css = crate::sheets::placeholder_alias::rewrite(&css);
+        // The SVG paint properties are dropped by this build's parser; they travel as custom
+        // properties. See `zgui_dom::side::svg_paint`.
+        let rewritten = match zgui_dom::side::svg_paint::rewrite_sheet(&css) {
+            std::borrow::Cow::Owned(rewritten) => Some(rewritten),
+            std::borrow::Cow::Borrowed(_) => None,
+        };
+        let css = rewritten.map_or(css, std::borrow::Cow::Owned);
         Stylesheet::from_str(
             &css,
             self.url.clone(),

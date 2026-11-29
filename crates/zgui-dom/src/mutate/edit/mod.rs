@@ -99,6 +99,16 @@ impl<'doc> Edit<'doc> {
         unsafe { (document.store_exclusive(), document.edit_state().batch()) }
     }
 
+    /// Records that the drawing `node` is part of changed, when it is part of one.
+    fn note_drawing(&mut self, node: crate::id::node_key::NodeIndex) {
+        if let Some(root) = crate::side::svg_paint::drawing_root(self.document, node) {
+            let (_, batch) = self.parts();
+            if !batch.drawings.contains(&root) {
+                batch.drawings.push(root);
+            }
+        }
+    }
+
     /// Which interaction-state bits any active selector could match `node` on.
     fn watched_states(&mut self, node: crate::id::node_key::NodeIndex) -> stylo_dom::ElementState {
         let filter = self.filter;
@@ -325,6 +335,13 @@ impl Document {
     pub fn take_removed(&mut self) -> Vec<crate::id::node_key::NodeIndex> {
         // SAFETY: an exclusive borrow of the document rules out any other reference into the cell.
         core::mem::take(&mut unsafe { self.edit_state().batch() }.removed)
+    }
+
+    /// Takes the `vector` elements whose drawing, written as child elements, changed since this was
+    /// last called in a way no restyle shows: an attribute written, or a part inserted or removed.
+    pub fn take_drawings(&mut self) -> Vec<crate::id::node_key::NodeIndex> {
+        // SAFETY: an exclusive borrow of the document rules out any other reference into the cell.
+        core::mem::take(&mut unsafe { self.edit_state().batch() }.drawings)
     }
 
     /// How many elements have a pre-change record waiting.

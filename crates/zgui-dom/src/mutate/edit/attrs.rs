@@ -131,6 +131,7 @@ impl Edit<'_> {
         if name.as_str() == crate::stylo::element::placeholder::PLACEHOLDER_ATTR {
             self.note_placeholder(node);
         }
+        self.note_drawing(node);
     }
 
     /// `node`'s classes, copied out so that the store can be written while they are held.

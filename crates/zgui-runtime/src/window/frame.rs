@@ -1180,6 +1180,12 @@ impl Window {
             .map(crate::app::StylePoolCell::get);
         let pass = self.engine.restyle(&mut document, pool);
         self.broad_restyle = false;
+        compose_drawings(
+            &mut document,
+            &self.engine,
+            &pass.records,
+            &mut self.composed_drawings,
+        );
         let mut layout = self.layout.borrow_mut();
         if pass.styled > 0 && layout.root().is_some() {
             zgui_layout::boxtree::patch::restyle(
@@ -1991,4 +1997,66 @@ fn glyph_counts() -> (u64, u64) {
         counter::get(Counter::GlyphsPlaced),
         counter::get(Counter::GlyphsRasterised),
     )
+}
+
+/// Writes the SVG document of every `vector` element whose drawing, written as child elements,
+/// may have changed: one a part of was restyled in `records`, or one an edit since the last frame
+/// changed without restyling anything.
+///
+/// After the cascade, because the document is composed from the parts' computed paint
+/// properties, and before the box tree, because writing the document is what repaints the
+/// element, and rebuilds its box when the document's natural size moved. A document that composes
+/// to the text it already has is not written, so a restyle that changed no paint costs no repaint.
+///
+/// `composed` holds the elements whose document was written here, so that one whose last part
+/// went has its document taken away, and one whose document an application set is never touched.
+fn compose_drawings(
+    document: &mut zgui_dom::Document,
+    engine: &zgui_style::StyleEngine,
+    records: &[zgui_style::Restyled],
+    composed: &mut rustc_hash::FxHashSet<zgui_dom::NodeKey>,
+) {
+    let mut roots = document.take_drawings();
+    for record in records {
+        if let Some(root) = zgui_dom::side::svg_paint::drawing_root(document, record.index)
+            && !roots.contains(&root)
+        {
+            roots.push(root);
+        }
+    }
+    if roots.is_empty() {
+        return;
+    }
+    let key = zgui_vocab::PropKey::new(zgui_vocab::prop::drawing::DOCUMENT);
+    let mut writes = Vec::new();
+    for root in roots {
+        let node = document.store().key_of(root);
+        let Some(markup) = zgui_style::inline_svg::compose(document, root) else {
+            if composed.remove(&node) {
+                writes.push((root, None));
+            }
+            continue;
+        };
+        composed.insert(node);
+        let held = zgui_dom::side::drawing::document_text(document.store(), node);
+        if held.is_some_and(|held| held.as_str() == markup) {
+            continue;
+        }
+        writes.push((root, Some(markup)));
+    }
+    if writes.is_empty() {
+        return;
+    }
+    let filter = engine.filter();
+    document
+        .edit(&filter, |edit| {
+            for (root, markup) in writes {
+                edit.set_property(
+                    root,
+                    key,
+                    markup.map(|markup| zgui_vocab::PropValue::Text(markup.as_str().into())),
+                );
+            }
+        })
+        .expect("a document the frame owns accepts its own edit");
 }

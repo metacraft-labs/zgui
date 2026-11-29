@@ -231,6 +231,21 @@ impl Edit<'_> {
         property: &str,
         value: Option<&str>,
     ) -> Option<bool> {
+        // An SVG paint property travels as its custom property; see `side::svg_paint`.
+        let mapped;
+        let property = if crate::side::svg_paint::PAINT_PROPERTIES
+            .iter()
+            .any(|paint| paint.eq_ignore_ascii_case(property))
+        {
+            mapped = format!(
+                "{}{}",
+                crate::side::svg_paint::PREFIX,
+                property.to_ascii_lowercase()
+            );
+            mapped.as_str()
+        } else {
+            property
+        };
         let id = parse::property_id(property)?;
         let store = self.store();
         let key = store.key_of(node);
