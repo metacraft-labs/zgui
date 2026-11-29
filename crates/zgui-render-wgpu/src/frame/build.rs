@@ -360,7 +360,7 @@ impl<'gpu> PlanBuilder<'gpu> {
             TargetRef::Composed => (0, self.region),
             TargetRef::Pool(slot) => (
                 usize::from(slot.scale() == TargetScale::Half),
-                slot.covered(),
+                slot.mapped(),
             ),
         };
         let origin = target.origin();

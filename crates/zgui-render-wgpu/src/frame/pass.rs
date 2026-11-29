@@ -229,14 +229,17 @@ impl<'frame> Recorder<'frame> {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        // A target is allocated at a size *class*, so it is usually larger than the region it
-        // holds. The viewport maps the target's texels, measured from its origin, onto the region
-        // it covers; without it everything would be drawn at the wrong scale.
+        // The viewport spans the whole texture, which is what the globals block divides by
+        // ([`GroupSlot::mapped`]): a lease is allocated at a size *class*, usually larger than the
+        // region it covers, and mapping over the texture rather than the region keeps a vertex at
+        // the same texel however much of the frame the lease was taken for. Scissors are still
+        // cut to the region.
+        let viewport = self.viewport_extent(planned.target);
         pass.set_viewport(
             0.0,
             0.0,
-            extent.width.max(1) as f32,
-            extent.height.max(1) as f32,
+            viewport.width.max(1) as f32,
+            viewport.height.max(1) as f32,
             0.0,
             1.0,
         );
@@ -753,6 +756,14 @@ impl<'frame> Recorder<'frame> {
     }
 
     /// A target's extent in texels.
+    /// The texels a pass into `target` maps device pixels over: the whole texture for a lease.
+    fn viewport_extent(&self, target: TargetRef) -> Size<i32, Device> {
+        match target {
+            TargetRef::Pool(slot) => slot.allocated(),
+            _ => self.extent(target),
+        }
+    }
+
     fn extent(&self, target: TargetRef) -> Size<i32, Device> {
         match target {
             TargetRef::Composed => self.composed.used().size,

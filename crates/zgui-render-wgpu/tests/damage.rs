@@ -1149,3 +1149,59 @@ fn a_frame_says_which_rectangles_and_rows_it_drew() {
         "the rows and the rectangles have to be the same answer"
     );
 }
+
+/// A blurred group over a white field: one quad, which the blur spreads past its edges.
+fn blurred_quad(tint: [u8; 3]) -> Scene {
+    let mut scene = Scene::new();
+    scene.begin_frame(Size::new(SIDE, SIDE));
+    let white = scene
+        .paints
+        .add(zgui_scene::Paint::Solid(opaque(255, 255, 255)));
+    let tinted = scene
+        .paints
+        .add(zgui_scene::Paint::Solid(opaque(tint[0], tint[1], tint[2])));
+    scene.push_quad(Quad::filled(
+        rect(0.0, 0.0, SIDE as f32, SIDE as f32),
+        white,
+    ));
+    let boundary = GroupBoundary::start(
+        rect(0.0, 48.0, 64.0, 24.0),
+        1.0,
+        zgui_scene::peniko::BlendMode::default(),
+        [Filter::Blur(3.0)].into_iter().collect(),
+    );
+    scene.push_group(boundary.clone());
+    scene.push_quad(Quad::filled(rect(4.0, 52.0, 16.0, 8.0), tinted));
+    scene.push_group(boundary.end());
+    scene.finish(&DamageSet::full());
+    scene
+}
+
+#[test]
+fn a_blur_redrawn_through_a_narrower_lease_is_the_frame_drawn_whole() {
+    // A rectangle that covers part of the group leases its content target over less of the frame
+    // than the whole frame does. A shape drawn into the smaller lease must land on exactly the same
+    // texels: the target holds sixteen-bit colour, and the blur carries a difference of one unit in
+    // the last place at a quad's edge out to a step in the picture.
+    let Some((mut split, mut once)) = support::renderer_pair() else {
+        return;
+    };
+    present(&mut split, &blurred_quad([40, 160, 40]));
+    let after = blurred_quad([160, 40, 160]);
+    let mut left: DamageSet = DamageSet::new();
+    left.absorb(Rect::new(Point::new(0, 0), Size::new(42, 80)));
+    let outcome = split.draw(&after, &left);
+    assert!(outcome.retires_damage(), "{outcome:?}");
+    let redrawn = split
+        .read_presented()
+        .expect("a stand-in surface can be read back");
+    let whole_frame = present(&mut once, &after);
+    let differing: Vec<_> = (0..80)
+        .flat_map(|y| (0..42).map(move |x| (x, y)))
+        .filter(|&(x, y)| redrawn.rgba(x, y) != whole_frame.rgba(x, y))
+        .collect();
+    assert!(
+        differing.is_empty(),
+        "the rectangle redrawn is not the frame drawn whole at {differing:?}"
+    );
+}

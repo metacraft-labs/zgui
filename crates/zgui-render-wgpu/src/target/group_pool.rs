@@ -58,17 +58,29 @@ impl GroupSlot {
         self.allocated
     }
 
+    /// How many device pixels from [`GroupSlot::origin`] the whole texture behind the lease maps.
+    ///
+    /// A pass maps the target's texels to device pixels over this size rather than over
+    /// [`GroupSlot::covered`]. The two map a texel to the same pixel, but a vertex is placed by
+    /// dividing by the size and multiplying back, which is exact for neither — and the covered size
+    /// follows how much of the frame is being redrawn, while the texture's does not. Over the covered
+    /// size, a shape drawn into a lease taken for a smaller redraw landed an ulp away from where the
+    /// whole frame put it, so did every value interpolated across it, and a blur over the lease
+    /// carried that difference out to a visible step.
+    pub fn mapped(self) -> Size<i32, Device> {
+        match self.scale {
+            TargetScale::Full => self.allocated,
+            TargetScale::Half => Size::new(self.allocated.width * 2, self.allocated.height * 2),
+        }
+    }
+
     /// Whether every device pixel of `rect` falls on a texel of the texture behind the lease.
     ///
     /// A copy into the target writes only these texels. The first pass of a lease clears the whole
     /// texture, so the texels past the lease read transparent. This and [`GroupPool::GUARD`]
     /// depend on that clear: a clear cut to the lease leaves what an earlier lease drew there.
     pub fn holds(self, rect: Rect<i32, Device>) -> bool {
-        let pixels = match self.scale {
-            TargetScale::Full => self.allocated,
-            TargetScale::Half => Size::new(self.allocated.width * 2, self.allocated.height * 2),
-        };
-        Rect::new(self.origin, pixels).contains_rect(rect)
+        Rect::new(self.origin, self.mapped()).contains_rect(rect)
     }
 
     /// The resolution this target is held at.
