@@ -683,7 +683,14 @@ fn place<C: MeasureContent>(
             let state = tree.state_mut(box_);
             // The whole result, not only the position: an atomic inline is laid out by the line it
             // sits on, and no algorithm above it will write the box it came out at.
-            state.unrounded.location = cephal::Point { x, y };
+            // The line placed the margin box: the shaper was handed the box with its margins, so
+            // that is where its origin is. The box's location is its border edge, inside those
+            // margins (CSS 2 § 10.8: the margin box of an inline-block is what the line holds).
+            let (inset_x, inset_y) = frame.map_or((0.0, 0.0), |f| (f.margin.left, f.margin.top));
+            state.unrounded.location = cephal::Point {
+                x: x + inset_x,
+                y: y + inset_y,
+            };
             if let Some(frame) = frame {
                 state.unrounded.size = frame.size;
                 state.unrounded.margin = frame.margin;

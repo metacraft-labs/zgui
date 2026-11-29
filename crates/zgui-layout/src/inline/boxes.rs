@@ -222,7 +222,11 @@ fn atomic_box<C: MeasureContent>(
     strut: &StrutMetrics,
 ) -> (InlineBoxGeometry, Alignment, Option<Frame>) {
     let (margins, padding, border) = crate::inline::insets::frame_of(tree, key, basis.width);
-    let measured = atomic::measure(tree, key, Size::NONE, available, basis.height);
+    let known = Size {
+        width: stretch_fit_width(tree, key, available.width, &margins, basis),
+        height: None,
+    };
+    let measured = atomic::measure(tree, key, known, available, basis.height);
     let node = tree.structure().node(key);
     let style = node.style.clone();
     let replaced = node.fc == FormattingContext::Replaced;
@@ -270,6 +274,46 @@ fn atomic_box<C: MeasureContent>(
             border,
         }),
     )
+}
+
+/// The border-box width `width: stretch` gives an atomic inline, when the line offers a definite
+/// width to fill.
+///
+/// CSS Sizing 4 § 3.1 (stretch-fit sizing): the box's *margin* box fills the available space of its
+/// containing block, and the min/max constraints still apply to the size that gives. An
+/// `inline-block` and a form control are atomic inlines, and Chromium stretches them just as it
+/// stretches a block: an `<input>` written `width: -webkit-fill-available` in a 1584px form is
+/// 1584px wide there, where the shrink-to-fit width an atomic inline otherwise takes left it at its
+/// 160px minimum. The algorithms resolve the keyword only where they place a child themselves, and
+/// an atomic inline is placed by the line it sits on, so the line resolves it here.
+///
+/// Under an intrinsic probe the space is not definite, and the keyword sizes the box as `auto`
+/// does, as it does in a browser.
+fn stretch_fit_width<C: MeasureContent>(
+    tree: &LayoutTree<'_, C>,
+    key: BoxKey,
+    available: AvailableSpace,
+    margins: &Rect<f32>,
+    basis: Size<Option<f32>>,
+) -> Option<f32> {
+    let style = tree.engine_style(key);
+    if !style.size.width.raw().is_stretch() {
+        return None;
+    }
+    let AvailableSpace::Definite(room) = available else {
+        return None;
+    };
+    let calc = |id, basis| tree.resolve_calc(id, basis);
+    let resolved = cephal::compute::leaf::LeafBox::resolve(style, basis, &calc);
+    let fill = room - margins.left - margins.right;
+    // `min-width` wins over `max-width`, and neither lets the border box shrink inside its own
+    // padding and border.
+    let width = resolved
+        .max_size
+        .width
+        .map_or(fill, |max| fill.min(max));
+    let width = resolved.min_size.width.map_or(width, |min| width.max(min));
+    Some(width.max(resolved.padding_border_sum.width))
 }
 
 /// Whether a box keeps its content to itself on either axis.
