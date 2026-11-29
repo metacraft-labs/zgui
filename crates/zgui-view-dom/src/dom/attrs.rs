@@ -104,17 +104,7 @@ impl Dom for DocumentDom {
         let Some(el) = self.live_index_of(el) else {
             return;
         };
-        // `id` is not an attribute in the document: it lives in the node record, which is where
-        // matching reads it (`Document::set_id`). Stored as a plain attribute it read back but no
-        // `#id` selector ever matched it, so a sheet written for a browser lost every rule keyed on
-        // an element's identifier.
-        if name.as_str() == "id" {
-            let id = value.filter(|v| !v.is_empty()).map(Ident::new);
-            self.edit(|edit| edit.set_id(el, id));
-        } else {
-            let stored = value.map(Into::into);
-            self.edit(|edit| edit.set_attribute(el, name, stored));
-        }
+        self.edit(|edit| write_attribute(edit, el, name, value));
         self.note_attribute(el, name, value);
     }
 
@@ -317,6 +307,28 @@ impl Dom for DocumentDom {
                 edit.set_observed(index, mask);
             });
         })
+    }
+}
+
+
+/// Writes one attribute an author named, wherever the document keeps it.
+///
+/// `id` is not an attribute in the document: it lives in the node record, which is where matching
+/// reads it (`Edit::set_id`). Stored as a plain attribute it read back but no `#id` selector ever
+/// matched it, so a sheet written for a browser lost every rule keyed on an element's identifier.
+/// An empty `id` is no identifier at all (HTML § 3.2.6 "The id attribute": the value must contain
+/// at least one character), so it clears the record. Every path that writes an author's
+/// attribute — one call at a time, or a template's whole subtree in one batch — goes through here.
+pub(crate) fn write_attribute(
+    edit: &mut zgui_dom::Edit<'_>,
+    el: zgui_dom::NodeIndex,
+    name: AttrName,
+    value: Option<&str>,
+) {
+    if name.as_str() == "id" {
+        edit.set_id(el, value.filter(|v| !v.is_empty()).map(Ident::new));
+    } else {
+        edit.set_attribute(el, name, value.map(Into::into));
     }
 }
 

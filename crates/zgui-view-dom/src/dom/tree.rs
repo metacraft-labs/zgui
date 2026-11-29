@@ -62,7 +62,12 @@ impl DocumentDom {
                             edit.set_classes(el, &node.classes);
                         }
                         for (name, value) in &node.attributes {
-                            edit.set_attribute(el, *name, Some(value.as_str().into()));
+                            crate::dom::attrs::write_attribute(
+                                edit,
+                                el,
+                                *name,
+                                Some(value.as_str()),
+                            );
                         }
                         if let Some(block) = &blocks[at] {
                             edit.set_inline_style_block(el, Some(block.clone()));
