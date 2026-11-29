@@ -62,6 +62,15 @@ pub trait ViewHost {
     /// `None` when the node has no box: it has not been laid out yet, or it is not displayed.
     fn border_box(&self, node: NodeId) -> Option<Rect<DevicePx, Device>>;
 
+    /// The node's content box, in the space of [`ViewHost::border_box`] and as of the same frame:
+    /// the border box less its border, its padding and any scrollbar.
+    ///
+    /// This is the width the node's text is laid out and cut in. `None` on the same terms as
+    /// [`ViewHost::border_box`], and from a host that does not know the box's insets.
+    fn content_box(&self, _node: NodeId) -> Option<Rect<DevicePx, Device>> {
+        None
+    }
+
     /// The same box in the **window's** coordinate space, as of the last completed frame.
     ///
     /// Every ancestor's origin is already summed into it, every ancestor's scroll offset already

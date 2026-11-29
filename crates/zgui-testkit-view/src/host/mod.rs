@@ -211,6 +211,10 @@ impl ViewHost for ScriptedHost {
         self.inner.border_box(node)
     }
 
+    fn content_box(&self, node: NodeId) -> Option<Rect<DevicePx, Device>> {
+        self.inner.content_box(node)
+    }
+
     fn window_box(&self, node: NodeId) -> Option<Rect<DevicePx, Device>> {
         self.inner.window_box(node)
     }

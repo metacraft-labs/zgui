@@ -426,7 +426,9 @@ pub(crate) fn place(
     } else {
         from.scroll
     };
-    let scrollport = if scrolls {
+    // A box with `overflow: hidden` is a scroll container even while nothing scrolls it (CSS
+    // Overflow 3, section 3.1), so a sticky box inside it is held within its padding box.
+    let scrollport = if scrolls || crate::scroll_region::scrolls_by_code_only(&node.style) {
         padding_box
     } else if fixed {
         // Out of the content spaces the fixed box does not move with.

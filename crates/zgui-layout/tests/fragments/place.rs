@@ -183,6 +183,33 @@ fn a_sticky_header_stops_at_the_top_of_its_scrollport() {
     );
 }
 
+/// `overflow: hidden` makes a box a scroll container, so a sticky box inside it is held within that
+/// box and not within a scrollport further out. Chromium places `mark` at 190: the right edge of
+/// `cut`, less the mark's width.
+#[test]
+fn a_sticky_box_is_held_within_an_overflow_hidden_ancestor() {
+    let fixture = Fixture::new(
+        Element::new("root").children(vec![
+            Element::new("cut").children(vec![Element::new("text"), Element::new("mark")]),
+        ]),
+        "root { display: block; width: 400px }
+         cut { display: flex; width: 200px; overflow: hidden }
+         text { display: block; flex-shrink: 0; width: 300px; height: 20px }
+         mark { display: block; flex-shrink: 0; width: 10px; height: 20px;
+                position: sticky; right: 0 }",
+    );
+    let mut store = fixture.box_tree();
+    let mut content = measurer();
+    let frame = lay_out(&mut store, &mut content, 400.0, 300.0);
+
+    let mark = box_named(&store, &fixture, "mark");
+    assert_eq!(
+        device_box(&store, &frame, mark).origin.x.0,
+        190.0,
+        "the mark is held at the right edge of the box that clips it"
+    );
+}
+
 #[test]
 fn a_positive_z_index_paints_after_a_later_sibling() {
     // Document order says `under` then `over`; `z-index` says otherwise, and painting order is

@@ -602,6 +602,15 @@ impl ViewHost for RuntimeHost {
             .map(|resolved| resolved.border_box())
     }
 
+    fn content_box(&self, node: NodeId) -> Option<Rect<DevicePx, Device>> {
+        let key = self.key_of(node)?;
+        let layout = self.layout.borrow();
+        let first = *layout.boxes_of(key).first()?;
+        layout
+            .layout_of(first)
+            .map(|resolved| resolved.content_box())
+    }
+
     fn window_box(&self, node: NodeId) -> Option<Rect<DevicePx, Device>> {
         let key = self.key_of(node)?;
         let layout = self.layout.borrow();
