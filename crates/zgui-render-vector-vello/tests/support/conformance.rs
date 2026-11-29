@@ -232,11 +232,20 @@ pub(crate) struct Agreement {
 
 /// How `picture` agrees with `reference`.
 pub(crate) fn agreement(picture: &Pixels, reference: &Pixels) -> Agreement {
-    let black = [0u8, 0, 0];
     let rgb = |pixels: &Pixels, x: i32, y: i32| {
         let [red, green, blue, _] = pixels.rgba(x, y);
         [red, green, blue]
     };
+    agreement_with(&|x, y| rgb(picture, x, y), &|x, y| rgb(reference, x, y))
+}
+
+/// [`agreement`] between two pictures given as their pixels.
+pub(crate) fn agreement_with(
+    picture: &dyn Fn(i32, i32) -> [u8; 3],
+    reference: &dyn Fn(i32, i32) -> [u8; 3],
+) -> Agreement {
+    let black = [0u8, 0, 0];
+    let rgb = |pixels: &dyn Fn(i32, i32) -> [u8; 3], x: i32, y: i32| pixels(x, y);
     let mut found = Agreement {
         interior: 0,
         covered: 0,
@@ -331,6 +340,61 @@ pub(crate) fn precise(shapes: &[Shape], placement: Affine2) -> Vec<Shape> {
         }
     }
     out
+}
+
+/// `shapes` drawn through the analytic route alone, or nothing when there is no device.
+pub(crate) fn draw_analytic(shapes: &[Shape]) -> Option<Pixels> {
+    let mut harness = harness(Which::Vello)?;
+    let quick = scene_of(shapes, Some(Route::Analytic), Affine2::IDENTITY);
+    assert!(quick.primitives.vectors.is_empty(), "a shape left the analytic route");
+    Some(present(&mut harness.renderer, &quick))
+}
+
+/// Draws `shapes` through the analytic route and the general route and measures both against the
+/// true coverage computed on the CPU ([`super::area`]), which is exact for the unclipped fills it
+/// takes.
+///
+/// The rule is [`compare`]'s, with the oracle that is exact on every device in place of the path
+/// renderer flattened to lines: on a device whose path renderer is itself inexact (lavapipe draws a
+/// straight edge covering three quarters of a pixel at 180 of 255, not 191), that picture measured
+/// the analytic route against the path renderer's own error. Both distances are printed, so the
+/// path renderer's error on the device stays a measurement.
+pub(crate) fn compare_by_area(name: &str, shapes: &[Shape], placement: Affine2) {
+    let Some(mut harness) = harness(Which::Vello) else {
+        return;
+    };
+    let quick = scene_of(shapes, Some(Route::Analytic), placement);
+    let general = scene_of(shapes, None, placement);
+    let by_route = present(&mut harness.renderer, &quick);
+    let by_paths = present(&mut harness.renderer, &general);
+    let truth = super::area::picture(shapes, placement);
+    let truth = |x: i32, y: i32| truth[(y * SIDE + x) as usize];
+    let rgb = |pixels: &Pixels, x: i32, y: i32| {
+        let [red, green, blue, _] = pixels.rgba(x, y);
+        [red, green, blue]
+    };
+    let found = agreement(&by_route, &by_paths);
+    let route_error = agreement_with(&|x, y| rgb(&by_route, x, y), &truth);
+    let paths_error = agreement_with(&|x, y| rgb(&by_paths, x, y), &truth);
+    println!("{name}: against the general route {found:?}");
+    println!("{name}: analytic against the exact area {route_error:?}");
+    println!("{name}: general against the exact area {paths_error:?}");
+    assert!(
+        route_error.interior_worst <= 1,
+        "{name}: the analytic picture differs by {} inside a flat area",
+        route_error.interior_worst
+    );
+    let close = found.mean <= MEAN && found.worst <= WORST;
+    let closer = route_error.mean <= paths_error.mean && route_error.worst <= WORST;
+    assert!(
+        close || closer,
+        "{name}: the edges differ by {:.2} on average and {} at most, and the analytic picture \
+         is {:.2} from the exact area where the general one is {:.2}",
+        found.mean,
+        found.worst,
+        route_error.mean,
+        paths_error.mean
+    );
 }
 
 /// Draws `shapes` through `route` and through the general route under `placement`, and checks the

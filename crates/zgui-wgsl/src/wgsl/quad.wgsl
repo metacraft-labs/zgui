@@ -179,8 +179,7 @@ fn fs_quad(in: QuadVarying) -> @location(0) vec4<f32> {
         // expanded by a pixel so that a partly covered edge has somewhere to land, so returning
         // the background unweighted here would paint a full-intensity ring one pixel outside every
         // plain rectangle in the frame.
-        let square_sdf = max(corner_to_point.x, corner_to_point.y);
-        return background * saturate((antialias_threshold - square_sdf) / unit) * clip;
+        return background * straight_corner_coverage(corner_to_point, antialias_threshold, unit) * clip;
     }
 
     // The widths of the two nearest sides.
@@ -261,7 +260,25 @@ fn fs_quad(in: QuadVarying) -> @location(0) vec4<f32> {
         color = mix(background, blended, saturate((antialias_threshold - inner_sdf) / unit));
     }
 
-    return color * saturate((antialias_threshold - outer_sdf) / unit) * clip;
+    // A quadrant whose corner is square is a box there, and a box's coverage is the product of
+    // its two edges' coverages: the distance to the nearer edge alone covers a corner pixel as
+    // though the other edge were not there.
+    var outer = saturate((antialias_threshold - outer_sdf) / unit);
+    if corner_radii.x <= 0.0 || corner_radii.y <= 0.0 {
+        outer = straight_corner_coverage(corner_to_point, antialias_threshold, unit);
+    }
+    return color * outer * clip;
+}
+
+// The coverage of a pixel by a box whose nearest corner is `corner_to_point` away, in the
+// primitive's own space: the product of the coverage by each of the two edges, which is the
+// pixel's area inside the box for an upright box. A distance field — the larger of the two
+// distances — is right along each edge but gives a corner pixel the coverage of the nearer edge
+// alone, which for a box with both edges half way across a pixel is a half where the area is a
+// quarter.
+fn straight_corner_coverage(corner_to_point: vec2<f32>, threshold: f32, unit: f32) -> f32 {
+    let along = saturate((vec2<f32>(threshold) - corner_to_point) / unit);
+    return along.x * along.y;
 }
 
 // The colour of a border with one colour per side, at a point in the border.

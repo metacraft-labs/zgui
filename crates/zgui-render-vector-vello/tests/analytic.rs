@@ -111,7 +111,56 @@ fn analytic_rects_match_the_general_route() {
         ),
         filled(bar, white(1.0)),
     ];
-    compare("rects", &shapes, 1.0);
+    conformance::compare_by_area("rects", &shapes, Affine2::IDENTITY);
+}
+
+/// An upright rectangle drawn by the analytic route covers each pixel by exactly its area in it.
+///
+/// Every edge here falls on a quarter or an eighth of a pixel, so each pixel's area is a multiple
+/// of 1/64 and the shader computes it without rounding: the two coverages along the edges are each
+/// exact in a float, and so is their product. The only rounding is the target's, to a byte, and
+/// a byte is the nearest one to 255 times the area except where that product lies exactly half
+/// way between two bytes, where either is the nearest. That is the whole bound: no slack anywhere
+/// else. A corner pixel is where a distance field went wrong — the coverage of the nearer edge
+/// alone, a half where the area is a quarter — and where this test fails without the product.
+#[test]
+fn upright_rects_cover_exactly_their_area() {
+    let rects = [
+        kurbo::Rect::new(10.25, 8.5, 40.75, 29.25),
+        kurbo::Rect::new(50.5, 8.25, 80.25, 30.75),
+        kurbo::Rect::new(8.125, 40.375, 60.875, 70.625),
+        kurbo::Rect::new(70.75, 40.5, 71.25, 90.0),
+        kurbo::Rect::new(90.5, 100.5, 120.5, 101.0),
+    ];
+    let shapes: Vec<Shape> = rects
+        .iter()
+        .map(|rect| filled(rect.to_path(0.1), white(1.0)))
+        .collect();
+    let Some(drawn) = conformance::draw_analytic(&shapes) else {
+        return;
+    };
+    let mut wrong = Vec::new();
+    let mut corners = 0;
+    for rect in &rects {
+        let area = support::area::coverage(&rect.to_path(0.1), Affine2::IDENTITY);
+        for y in 0..support::SIDE {
+            for x in 0..support::SIDE {
+                let exact = area[(y * support::SIDE + x) as usize] * 255.0;
+                if exact == 0.0 {
+                    continue;
+                }
+                let got = f64::from(drawn.rgba(x, y)[0]);
+                let tie = (exact - exact.floor() - 0.5).abs() < 1.0e-9;
+                let fine = got == exact.round() || (tie && (got == exact.floor() || got == exact.ceil()));
+                if !fine {
+                    wrong.push(format!("({x}, {y}): {got} where the area is {:.3}", exact / 255.0));
+                }
+                corners += usize::from(exact < 255.0 && exact > 0.0);
+            }
+        }
+    }
+    assert!(corners > 100, "the rectangles have partly covered pixels to check");
+    assert!(wrong.is_empty(), "{} pixels are not their area: {:?}", wrong.len(), &wrong[..wrong.len().min(8)]);
 }
 
 #[test]
