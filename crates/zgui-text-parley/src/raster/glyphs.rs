@@ -13,6 +13,7 @@ use zgui_text::{
 use crate::raster::faces::FaceBytes;
 use crate::raster::image::convert;
 use crate::raster::outline::Outlines;
+use crate::raster::skia::Hinting;
 use crate::system::FontSystem;
 
 /// The sources a monochrome or subpixel request draws from, in order of preference.
@@ -66,6 +67,8 @@ pub struct Rasteriser {
     scale: Mutex<ScaleContext>,
     /// The curves already extracted, for the runs the atlas cannot serve.
     outlines: Outlines,
+    /// The hinting state of each face at each size, built once.
+    hinting: HintingCache,
 }
 
 impl Rasteriser {
@@ -76,6 +79,7 @@ impl Rasteriser {
             faces: FaceBytes::default(),
             scale: Mutex::new(ScaleContext::new()),
             outlines: Outlines::default(),
+            hinting: HintingCache::default(),
         }
     }
 }
@@ -83,6 +87,9 @@ impl Rasteriser {
 impl Rasteriser {
     /// Rasterises one glyph through `context`.
     fn raster_with(&self, context: &mut ScaleContext, key: &GlyphKey) -> Option<GlyphImage> {
+        if let Some(image) = self.raster_as_chromium(key) {
+            return Some(image);
+        }
         let (blob, index) = self.faces.get(&self.fonts, key.face)?;
         let font = FontRef::from_index(blob.data(), index as usize)?;
         let coords = self.fonts.variation_coords(key.instance);
@@ -94,6 +101,111 @@ impl Rasteriser {
             .build();
         let image = renderer(key).render(&mut scaler, key.glyph)?;
         Some(convert(&image))
+    }
+}
+
+impl Rasteriser {
+    /// One grayscale glyph drawn the way Chromium draws a web font's glyph on Linux, or nothing
+    /// when the request is one this path does not serve.
+    ///
+    /// It serves a single-channel mask of a face with outlines, which is every glyph of body text.
+    /// Per-channel coverage, a face's colour glyphs and a bitmap-only face keep the general
+    /// rasteriser, and so does a synthesised bold: a browser draws that as a stroke around the
+    /// outline, which is not reproduced here.
+    ///
+    /// A synthesised italic leans the outline and is not hinted, as in Skia, where any transform
+    /// that is not a scale turns hinting off (`SkTypeface_fontations.cpp`, `onFilterRec`).
+    fn raster_as_chromium(&self, key: &GlyphKey) -> Option<GlyphImage> {
+        if key.style != RasterStyle::Grayscale || key.synthetic_bold_bits != 0.0f32.to_bits() {
+            return None;
+        }
+        let (blob, index) = self.faces.get(&self.fonts, key.face)?;
+        let font = skrifa::FontRef::from_index(blob.data(), index).ok()?;
+        let coords = self.fonts.variation_coords(key.instance);
+        let location: Vec<skrifa::raw::types::F2Dot14> = coords
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .map(skrifa::raw::types::F2Dot14::from_bits)
+            .collect();
+        let slant = f32::from_bits(key.synthetic_slant_bits);
+        let hinting = if key.hinted && slant == 0.0 {
+            Hinting::Slight
+        } else {
+            Hinting::None
+        };
+        let instance = match hinting {
+            Hinting::Slight => self.hinting.instance(&font, key, index, &location),
+            Hinting::None => None,
+        };
+        if hinting == Hinting::Slight && instance.is_none() {
+            return None;
+        }
+        crate::raster::skia::rasterise(
+            &font,
+            key.glyph,
+            key.size(),
+            &location,
+            instance.as_deref(),
+            key.offset.to_pixels(),
+            slant.to_radians().tan(),
+        )
+    }
+}
+
+/// Hinting instances, one per face, size and location, and the script analysis each face's
+/// automatic hinting starts from.
+///
+/// Both are expensive to build — the analysis shapes the face's whole character map, and an
+/// instance measures the face's blue zones at its size — and neither changes for a face once built,
+/// for the same reason a face's bytes never do (see [`FaceBytes`]).
+#[derive(Default)]
+struct HintingCache {
+    /// The script analysis of each face.
+    styles: Mutex<rustc_hash::FxHashMap<(FaceId, u32), skrifa::outline::GlyphStyles>>,
+    /// The instance for each face, location and size; `None` for one that could not be built.
+    instances:
+        Mutex<rustc_hash::FxHashMap<InstanceKey, Option<Arc<skrifa::outline::HintingInstance>>>>,
+}
+
+/// What a hinting instance is built for: a face, a location in its design space, and a size.
+type InstanceKey = (FaceId, VariationInstance, u32);
+
+impl HintingCache {
+    /// The instance `key`'s glyph is hinted with.
+    fn instance(
+        &self,
+        font: &skrifa::FontRef<'_>,
+        key: &GlyphKey,
+        index: u32,
+        location: &[skrifa::raw::types::F2Dot14],
+    ) -> Option<Arc<skrifa::outline::HintingInstance>> {
+        use skrifa::MetadataProvider;
+        let id = (key.face, key.instance, key.size_bits);
+        if let Some(found) = self
+            .instances
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&id)
+        {
+            return found.clone();
+        }
+        let outlines = font.outline_glyphs();
+        let styles = self
+            .styles
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .entry((key.face, index))
+            .or_insert_with(|| skrifa::outline::GlyphStyles::new(&outlines))
+            .clone();
+        let built = crate::raster::skia::hinting_instance(&outlines, styles, key.size(), location)
+            .map(Arc::new);
+        self.instances
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(id, built.clone());
+        built
     }
 }
 

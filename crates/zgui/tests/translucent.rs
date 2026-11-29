@@ -44,7 +44,9 @@ struct Frame {
     pixels: Pixels,
     /// How many glyphs were emitted with per-channel coverage.
     subpixel: usize,
-    /// How many glyphs were emitted with ordinary coverage.
+    /// How many glyphs were emitted with ordinary coverage, whichever pipeline blends them: a
+    /// grayscale glyph over an opaque target travels with the per-channel sprites, flagged as text,
+    /// because that pipeline is the one that can blend it as a browser does.
     mono: usize,
     /// Whether the device can blend per-channel coverage.
     capable: bool,
@@ -93,8 +95,19 @@ impl Renderer for Recording {
             .expect("a texture target can be read back");
         lock(&self.record).frames.push(Frame {
             pixels,
-            subpixel: scene.primitives.subpixel_sprites.len(),
-            mono: scene.primitives.mono_sprites.len(),
+            subpixel: scene
+                .primitives
+                .subpixel_sprites
+                .iter()
+                .filter(|sprite| sprite.flags & zgui_scene::SubpixelSprite::TEXT == 0)
+                .count(),
+            mono: scene.primitives.mono_sprites.len()
+                + scene
+                    .primitives
+                    .subpixel_sprites
+                    .iter()
+                    .filter(|sprite| sprite.flags & zgui_scene::SubpixelSprite::TEXT != 0)
+                    .count(),
             capable: self.renderer.capabilities().subpixel_text,
         });
         outcome

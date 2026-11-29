@@ -102,6 +102,7 @@ fn a_callers_own_run_becomes_tiles_through_the_frames_atlas() {
             &run(),
             RasterStyle::Grayscale,
             Point::new(DevicePx(10.0), DevicePx(20.0)),
+            1.0,
             &mut placed,
         );
     }
@@ -126,11 +127,11 @@ fn the_same_run_at_the_same_phase_asks_the_rasteriser_once() {
     let mut second = Vec::new();
     {
         let frame = content.frame(&store, &NoParagraphs, &raster);
-        frame.place_run(&run(), RasterStyle::Grayscale, origin, &mut first);
+        frame.place_run(&run(), RasterStyle::Grayscale, origin, 1.0, &mut first);
     }
     {
         let frame = content.frame(&store, &NoParagraphs, &raster);
-        frame.place_run(&run(), RasterStyle::Grayscale, origin, &mut second);
+        frame.place_run(&run(), RasterStyle::Grayscale, origin, 1.0, &mut second);
     }
 
     assert_eq!(first, second, "the same answer, placed identically");
@@ -157,12 +158,14 @@ fn a_fractional_origin_moves_the_phase_rather_than_the_pixel() {
             &run(),
             RasterStyle::Grayscale,
             Point::new(DevicePx(10.0), DevicePx(20.0)),
+            1.0,
             &mut whole,
         );
         frame.place_run(
             &run(),
             RasterStyle::Grayscale,
             Point::new(DevicePx(10.5), DevicePx(20.0)),
+            1.0,
             &mut fractional,
         );
     }
@@ -195,6 +198,7 @@ fn every_tile_placed_is_named_to_the_frame() {
             &run(),
             RasterStyle::Grayscale,
             Point::new(DevicePx(10.0), DevicePx(20.0)),
+            1.0,
             &mut placed,
         );
         frame.take_named(&mut named);

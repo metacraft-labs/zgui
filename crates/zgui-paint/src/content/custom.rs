@@ -243,7 +243,7 @@ impl ScenePainter<'_> {
         );
         let mut placed = Vec::new();
         self.glyph_placements
-            .place_run(run, style, absolute, &mut placed);
+            .place_run(run, style, absolute, self.scale, &mut placed);
 
         let color = self.faded(color);
         let format = crate::content::glyphs::format_of(style);
@@ -384,6 +384,7 @@ mod tests {
             _run: &ShapedRun<'_>,
             style: RasterStyle,
             origin: Point<DevicePx, Device>,
+            _scale: f32,
             out: &mut Vec<PlacedGlyph>,
         ) {
             self.asked.borrow_mut().push((style, origin));

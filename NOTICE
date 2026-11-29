@@ -21,6 +21,42 @@ project (https://github.com/microsoft/terminal), Copyright (c) Microsoft
 Corporation, licensed under the MIT License. The gamma-correction ratio table
 used when rendering text is derived from that work and has been modified.
 
+This product also includes software developed as part of Skia (https://skia.org), licensed
+under the BSD 3-Clause License reproduced below. The scan converter that fills a glyph's outline
+into a coverage mask, the outline pen it is fed by, and the mask-gamma tables a glyph's coverage is
+corrected through are derived from that work and have been modified, so that grayscale text is
+drawn exactly as Chromium draws it on Linux.
+
+    Copyright (c) 2011 Google Inc. All rights reserved.
+
+    Redistribution and use in source and binary forms, with or without
+    modification, are permitted provided that the following conditions are
+    met:
+
+      * Redistributions of source code must retain the above copyright
+        notice, this list of conditions and the following disclaimer.
+
+      * Redistributions in binary form must reproduce the above copyright
+        notice, this list of conditions and the following disclaimer in
+        the documentation and/or other materials provided with the
+        distribution.
+
+      * Neither the name of the copyright holder nor the names of its
+        contributors may be used to endorse or promote products derived
+        from this software without specific prior written permission.
+
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+    OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+    SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+    LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+    DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+    THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+    (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## Derived files
 
 Every file below carries a `DERIVED-FROM:` header naming its origin and licence.
@@ -46,6 +82,10 @@ fails the build.
 | `crates/zgui-wgsl/src/wgsl/subpixel.wgsl` | the GPUI project | Apache-2.0 |
 | `crates/zgui-wgsl/src/wgsl/text.wgsl` | the Windows Terminal project | MIT |
 | `crates/zgui-drm/src/sys.rs` | the Linux kernel DRM uapi headers | MIT |
+| `crates/zgui-text-parley/src/raster/skia/inverse.rs` | Skia | BSD-3-Clause |
+| `crates/zgui-text-parley/src/raster/skia/pen.rs` | Skia | BSD-3-Clause |
+| `crates/zgui-text-parley/src/raster/skia/scan.rs` | Skia | BSD-3-Clause |
+| `crates/zgui-wgsl/src/text_gamma.rs` | Skia | BSD-3-Clause |
 | `crates/zgui-style/src/driver/recalc.rs` | stylo, the Servo project | MPL-2.0 |
 
 ## Vendored kernel headers

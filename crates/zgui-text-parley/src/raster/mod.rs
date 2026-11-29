@@ -8,5 +8,6 @@ pub(crate) mod faces;
 pub mod glyphs;
 pub(crate) mod image;
 pub(crate) mod outline;
+pub(crate) mod skia;
 
 pub use crate::raster::glyphs::Rasteriser;

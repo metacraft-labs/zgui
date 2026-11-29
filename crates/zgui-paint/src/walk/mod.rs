@@ -791,6 +791,7 @@ impl Pass<'_, '_> {
                 transform: crate::lower::transform::of(fragment),
                 opaque_target: self.opaque(),
                 subpixel_capable: self.input.capabilities.subpixel_text,
+                exact_text: self.input.capabilities.dual_source_blending,
                 scale: self.input.scale,
                 ellipsis: self.ellipsis(fragment),
             },

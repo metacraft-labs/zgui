@@ -7,7 +7,7 @@
 // A single-channel or per-channel coverage sprite: a glyph, or a shape rasterised as a mask.
 struct Sprite {
     order: u32,
-    reserved: u32,
+    flags: u32,
     bounds: Bounds,
     color: Rgba,
     tile: Tile,
@@ -44,6 +44,7 @@ struct SpriteVarying {
     @location(1) @interpolate(flat) v_tile: vec4<f32>,
     @location(2) @interpolate(flat) v_color: vec4<f32>,
     @location(3) @interpolate(flat) v_clip: u32,
+    @location(4) @interpolate(flat) v_flags: u32,
 }
 
 // A full-colour sprite's varyings. It carries the frame and its radii as well, and a tint is

@@ -2,8 +2,9 @@
 name = "zgui-wgsl"
 version.workspace = true
 edition.workspace = true
-# `src/wgsl/text.wgsl` is derived from the Windows Terminal project under the MIT License (see NOTICE).
-license = "Apache-2.0 AND MIT"
+# `src/wgsl/text.wgsl` is derived from the Windows Terminal project under the MIT License, and
+# `src/text_gamma.rs` from Skia under the BSD 3-Clause License (see NOTICE).
+license = "Apache-2.0 AND MIT AND BSD-3-Clause"
 description = "WGSL building blocks for zgui shaders"
 repository.workspace = true
 homepage.workspace = true

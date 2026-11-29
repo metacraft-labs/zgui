@@ -6472,6 +6472,7 @@ name = "zgui-text-parley"
 version = "0.1.0"
 dependencies = [
  "fontique",
+ "image",
  "kurbo",
  "parley",
  "proptest",
@@ -6486,6 +6487,7 @@ dependencies = [
  "zgui-scene",
  "zgui-text",
  "zgui-text-style",
+ "zgui-wgsl",
 ]
 
 [[package]]

@@ -13,8 +13,9 @@ use crate::ledger::tree::Tree;
 const MARKER: &str = "DERIVED-FROM:";
 
 /// The licence texts a derived file may carry, and the identifier its header must name.
-const LICENCES: [(&str, &str); 3] = [
+const LICENCES: [(&str, &str); 4] = [
     ("Apache-2.0", "Apache License, Version 2.0"),
+    ("BSD-3-Clause", "BSD 3-Clause License"),
     ("MIT", "MIT License"),
     ("MPL-2.0", "Mozilla Public License, v. 2.0"),
 ];

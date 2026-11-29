@@ -307,9 +307,11 @@ impl PipelineKind {
     /// How this pipeline blends with what is already in the attachment.
     ///
     /// Everything composites premultiplied, so the ordinary state is one that expects the source
-    /// to be. The per-channel coverage pipeline is the exception in two ways: its blend factor is
-    /// the second colour output rather than the source alpha, and it writes no alpha at all —
-    /// which is exactly why it is meaningless against a destination that is not opaque.
+    /// to be. The per-channel coverage pipeline is the exception in two ways: what is kept of the
+    /// destination is the second colour output rather than one less the source alpha, and it
+    /// writes no alpha at all — which is exactly why it is meaningless against a destination that
+    /// is not opaque. The first output is added unscaled, so a shader can choose the source's half
+    /// of the sum outright; that is what lets a glyph round as a browser rounds.
     pub fn blend(self) -> Option<wgpu::BlendState> {
         match self {
             // A copy, a clear and a filtering pass all replace what was there: a blend would mean
@@ -330,8 +332,8 @@ impl PipelineKind {
             Self::MarksPolylineCoverage => Some(Self::coverage_blend(wgpu::BlendOperation::Max)),
             Self::SubpixelSprite => Some(wgpu::BlendState {
                 color: wgpu::BlendComponent {
-                    src_factor: wgpu::BlendFactor::Src1,
-                    dst_factor: wgpu::BlendFactor::OneMinusSrc1,
+                    src_factor: wgpu::BlendFactor::One,
+                    dst_factor: wgpu::BlendFactor::Src1,
                     operation: wgpu::BlendOperation::Add,
                 },
                 alpha: wgpu::BlendComponent {

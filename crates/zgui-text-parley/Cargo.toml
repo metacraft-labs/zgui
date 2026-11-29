@@ -2,7 +2,8 @@
 name = "zgui-text-parley"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# `src/raster/skia/` is derived from Skia under the BSD 3-Clause License (see NOTICE).
+license = "Apache-2.0 AND BSD-3-Clause"
 description = "Text engine for zgui, built on Parley"
 repository.workspace = true
 homepage.workspace = true
@@ -41,6 +42,10 @@ smallvec.workspace = true
 # out unless this feature asks for them.
 zgui-profile = { path = "../zgui-profile", version = "0.1.0", features = ["counters"] }
 proptest.workspace = true
+# The browser's reference captures are PNG beside their glyph positions, and the glyphs are checked
+# through the same mask-gamma tables the sprite shader is built with.
+image.workspace = true
+zgui-wgsl = { path = "../zgui-wgsl", version = "0.1.0" }
 
 [lints]
 workspace = true

@@ -399,6 +399,7 @@ fn probe(adapter: &wgpu::Adapter, device: &wgpu::Device) -> RenderCapabilities {
     );
     RenderCapabilities {
         subpixel_text,
+        dual_source_blending: subpixel_text,
         vector_compute: downlevel
             .flags
             .contains(wgpu::DownlevelFlags::COMPUTE_SHADERS)

@@ -168,11 +168,15 @@ pub trait GlyphPlacementSource {
     /// `origin` is absolute device pixels on the surface, because the phase a glyph is rasterised
     /// at is a property of where it lands there. A glyph with no pixels — a space — and a glyph the
     /// atlas has no room for are both left out, so the answer may be shorter than the run.
+    ///
+    /// `scale` is how many device pixels one CSS pixel is, which decides whether the glyphs are
+    /// hinted.
     fn place_run(
         &self,
         run: &zgui_text::ShapedRun<'_>,
         style: zgui_text::RasterStyle,
         origin: Point<DevicePx, Device>,
+        scale: f32,
         out: &mut Vec<PlacedGlyph>,
     );
 }
@@ -187,6 +191,7 @@ impl GlyphPlacementSource for NoGlyphPlacements {
         _run: &zgui_text::ShapedRun<'_>,
         _style: zgui_text::RasterStyle,
         _origin: Point<DevicePx, Device>,
+        _scale: f32,
         _out: &mut Vec<PlacedGlyph>,
     ) {
     }
@@ -312,6 +317,9 @@ pub struct TextPlacement {
     pub opaque_target: bool,
     /// Whether the device can antialias per colour channel at all.
     pub subpixel_capable: bool,
+    /// Whether the device can blend a glyph into an opaque target exactly as a browser's software
+    /// rasteriser does, which takes dual-source blending (see [`tile`]).
+    pub exact_text: bool,
     /// How many device pixels one CSS pixel is, for a brush whose ramp is measured in lengths.
     pub scale: f32,
     /// Where this line was cut off, when it reaches past its box and the box marks the cut.
@@ -348,6 +356,13 @@ impl TextPlacement {
             self.subpixel_capable,
             self.opaque_target,
         )
+    }
+
+    /// Whether a grayscale glyph drawn through this placement may be blended exactly: an opaque
+    /// target and a run on the pixel grid, the conditions per-channel coverage has, without the
+    /// display's subpixel layout.
+    pub fn keeps_exact(&self, scene: &Scene) -> bool {
+        keeps_subpixel(scene, self.transform, self.exact_text, self.opaque_target)
     }
 
     /// The two-dimensional transform in force, or the identity for one that leaves the plane.
@@ -957,11 +972,29 @@ fn tile(scene: &mut Scene, placement: TextPlacement, drawn: Tiled, glyph: &Place
             sprite.transform = placement.transform.index();
             scene.push_subpixel_sprite(sprite)
         }
+        // A grayscale glyph in an opaque colour over an opaque target, on a device that can, is
+        // blended through the dual-source pipeline: that is the one blend that can round the way a
+        // browser's software rasteriser rounds, so the glyph's pixels are the browser's to the
+        // byte. Its coverage is one channel and is read as such.
+        GlyphFormat::Mono
+            if placement.exact_text
+                && !force_mono
+                && color.alpha() >= 1.0
+                && placement.keeps_exact(scene) =>
+        {
+            let mut sprite = SubpixelSprite::new(bounds, glyph.resource, color)
+                .clipped(placement.clip)
+                .text();
+            sprite.transform = placement.transform.index();
+            scene.push_subpixel_sprite(sprite)
+        }
         // A source that answered with per-channel coverage where none was asked for is drawn
         // as a mask rather than trusted: the coverage *is* the blend factor, and against a
         // destination that is not opaque there is nothing for it to be a factor of.
         GlyphFormat::Subpixel | GlyphFormat::Mono => {
-            let mut sprite = MonoSprite::new(bounds, glyph.resource, color).clipped(placement.clip);
+            let mut sprite = MonoSprite::new(bounds, glyph.resource, color)
+                .clipped(placement.clip)
+                .text();
             sprite.transform = placement.transform.index();
             scene.push_mono_sprite(sprite)
         }
@@ -1130,6 +1163,7 @@ mod tests {
             transform: SpatialId::VIEWPORT,
             opaque_target: true,
             subpixel_capable: true,
+            exact_text: false,
             scale: 1.0,
             ellipsis: None,
         }
@@ -1165,6 +1199,7 @@ mod tests {
         assert!(
             !TextPlacement {
                 subpixel_capable: false,
+                exact_text: false,
                 ..placement()
             }
             .keeps_subpixel(&scene),

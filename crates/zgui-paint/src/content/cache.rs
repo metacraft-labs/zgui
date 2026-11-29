@@ -640,6 +640,7 @@ impl GlyphPlacementSource for FrameContent<'_> {
         run: &zgui_text::ShapedRun<'_>,
         style: zgui_text::RasterStyle,
         origin: zgui_geom::Point<zgui_geom::DevicePx, Device>,
+        scale: f32,
         out: &mut Vec<PlacedGlyph>,
     ) {
         crate::content::glyphs::place(
@@ -648,6 +649,7 @@ impl GlyphPlacementSource for FrameContent<'_> {
             run,
             style,
             origin,
+            scale,
             out,
         );
     }
@@ -706,6 +708,7 @@ impl GlyphSource for FrameContent<'_> {
                     &run,
                     style,
                     request.origin,
+                    request.surface.scale,
                     &mut placed,
                 );
             }

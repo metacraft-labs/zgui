@@ -143,8 +143,8 @@ macro_rules! sprite {
         pub struct $name {
             /// Where this draws in the painting order.
             pub order: DrawOrder,
-            /// Written zero. Present so the struct has no padding and can be copied as bytes.
-            pub reserved: u32,
+            /// How the coverage is read: [`MonoSprite::TEXT`], or zero.
+            pub flags: u32,
             /// Where the sprite lands on the surface, as `[x, y, width, height]`.
             pub bounds: [f32; 4],
             /// Premultiplied, gamma-encoded sRGB the coverage is multiplied by.
@@ -166,7 +166,7 @@ macro_rules! sprite {
             ) -> Self {
                 Self {
                     order: 0,
-                    reserved: 0,
+                    flags: 0,
                     bounds: [
                         bounds.origin.x.0,
                         bounds.origin.y.0,
@@ -178,6 +178,18 @@ macro_rules! sprite {
                     clip: ClipId::ROOT.0,
                     transform: SpatialId::VIEWPORT.index(),
                 }
+            }
+
+            /// The flag that marks a sprite's coverage as a glyph's.
+            ///
+            /// A glyph's coverage is corrected for the text colour before it is blended, the way a
+            /// browser corrects it (`zgui_wgsl::text_gamma`). A shape rasterised as a mask is not.
+            pub const TEXT: u32 = 1;
+
+            /// The same sprite, its coverage a glyph's.
+            pub fn text(mut self) -> Self {
+                self.flags |= Self::TEXT;
+                self
             }
 
             /// The same sprite drawn through `clip`.

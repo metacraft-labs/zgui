@@ -43,6 +43,7 @@ fn vs_mono_sprite(
     out.texel = tile_texel(corner, out.v_tile);
     out.v_color = rgba_of(sprite.color);
     out.v_clip = sprite.clip;
+    out.v_flags = sprite.flags;
     return out;
 }
 
@@ -56,6 +57,11 @@ fn fs_mono_sprite(in: SpriteVarying) -> @location(0) vec4<f32> {
     }
     let color = in.v_color;
     let sample = sample_atlas_stepped(in.texel, in.v_tile, step).r;
-    let coverage = correct_coverage(sample, straight_rgb(color), globals.text.x);
+    var coverage: f32;
+    if (in.v_flags & SPRITE_TEXT) != 0u {
+        coverage = text_gamma(sample, straight_rgb(color));
+    } else {
+        coverage = correct_coverage(sample, straight_rgb(color), globals.text.x);
+    }
     return color * coverage * clip;
 }

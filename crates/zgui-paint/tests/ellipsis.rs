@@ -68,6 +68,7 @@ fn placement(ellipsis: Option<EllipsisPaint>) -> TextPlacement {
         transform: SpatialId::VIEWPORT,
         opaque_target: true,
         subpixel_capable: false,
+        exact_text: false,
         scale: 1.0,
         ellipsis,
     }

@@ -211,6 +211,7 @@ fn scene_of(text: &str, drawn: Drawn) -> Scene {
                 transform,
                 opaque_target: true,
                 subpixel_capable: false,
+                exact_text: false,
                 scale: 1.0,
                 ellipsis: None,
             },

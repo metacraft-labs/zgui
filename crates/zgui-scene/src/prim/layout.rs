@@ -159,7 +159,7 @@ assert_instance_layout!(
     align = 4,
     fields = [
         order @ 0, 4;
-        reserved @ 4, 4;
+        flags @ 4, 4;
         bounds @ 8, 16;
         color @ 24, 16;
         tile @ 40, 24;
@@ -174,7 +174,7 @@ assert_instance_layout!(
     align = 4,
     fields = [
         order @ 0, 4;
-        reserved @ 4, 4;
+        flags @ 4, 4;
         bounds @ 8, 16;
         color @ 24, 16;
         tile @ 40, 24;

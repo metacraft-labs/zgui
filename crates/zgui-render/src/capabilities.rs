@@ -14,6 +14,13 @@ pub struct RenderCapabilities {
     /// throughout and one line is logged at startup — a pipeline gated on a feature with no
     /// fallback is a renderer that draws no text at all on those devices.
     pub subpixel_text: bool,
+    /// Whether the device blends with a second colour output.
+    ///
+    /// Unlike [`subpixel_text`](Self::subpixel_text), which a window turns off where its display
+    /// states no subpixel layout, this is the device's alone. It is what lets a grayscale glyph be
+    /// blended with the integer rounding a browser's software rasteriser uses rather than with the
+    /// blend unit's.
+    pub dual_source_blending: bool,
     /// Whether the device can run the compute work a path rasteriser needs.
     ///
     /// Where it cannot, a simpler rasteriser is bound instead. That fallback is only real if the
@@ -42,6 +49,7 @@ impl RenderCapabilities {
     /// offers.
     pub const MINIMAL: Self = Self {
         subpixel_text: false,
+        dual_source_blending: false,
         vector_compute: false,
         mutable_texture_formats: false,
         custom_shaders: false,

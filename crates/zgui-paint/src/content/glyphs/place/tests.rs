@@ -97,6 +97,7 @@ fn placed(origin: (f32, f32), positions: &[f32]) -> Vec<(PlacedGlyph, SubpixelOf
         &run,
         RasterStyle::Grayscale,
         Point::new(DevicePx(origin.0), DevicePx(origin.1)),
+        1.0,
         &mut out,
     );
     let asked = raster.asked.lock().expect("no panic held the lock").clone();
@@ -270,6 +271,7 @@ fn each_variation_instance_is_its_own_rasterisation() {
             &run,
             RasterStyle::Grayscale,
             Point::new(DevicePx(0.0), DevicePx(0.0)),
+            1.0,
             &mut out,
         );
     }

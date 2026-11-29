@@ -92,7 +92,9 @@ pub(crate) fn predict(
             visited += run.glyphs.len();
             for glyph in run.glyphs {
                 let position = PenPosition::of(origin + glyph.x);
-                let key = run.key_at(glyph.glyph, position.offset(), style);
+                let key = run
+                    .key_at(glyph.glyph, position.offset(), style)
+                    .for_scale(prediction.scale);
                 if seen.insert(key) {
                     misses.push(key);
                 }

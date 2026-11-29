@@ -75,6 +75,10 @@ pub struct GlyphKey {
     pub synthetic_bold_bits: u32,
     /// Synthetic slant in degrees, as bits, for an italic no face covers.
     pub synthetic_slant_bits: u32,
+    /// Whether the outline is hinted before it is rasterised.
+    ///
+    /// Not a property of the glyph but of the display it lands on: see [`GlyphKey::hinted_at`].
+    pub hinted: bool,
 }
 
 impl GlyphKey {
@@ -96,7 +100,32 @@ impl GlyphKey {
             style,
             synthetic_bold_bits: 0.0f32.to_bits(),
             synthetic_slant_bits: 0.0f32.to_bits(),
+            hinted: true,
         }
+    }
+
+    /// The same key, hinted as a display of `scale` device pixels per CSS pixel hints.
+    ///
+    /// ```
+    /// use zgui_text::{FaceId, GlyphKey, RasterStyle, SubpixelOffset};
+    ///
+    /// let key = GlyphKey::new(FaceId(0), 3, 16.0, SubpixelOffset(0), RasterStyle::Grayscale);
+    /// assert!(key.for_scale(1.0).hinted);
+    /// assert!(!key.for_scale(2.0).hinted);
+    /// ```
+    pub fn for_scale(mut self, scale: f32) -> Self {
+        self.hinted = Self::hinted_at(scale);
+        self
+    }
+
+    /// Whether glyphs are hinted on a display of `scale` device pixels per CSS pixel.
+    ///
+    /// A browser on Linux hints at one device pixel per CSS pixel and not above it: Chromium turns
+    /// on subpixel positioning for a scale above one, and subpixel positioning turns hinting off
+    /// (`gfx::FontRenderParams` for fontconfig). At twice the resolution a stem is wide enough that
+    /// snapping it would move it more than leaving it soft does.
+    pub fn hinted_at(scale: f32) -> bool {
+        scale <= 1.0
     }
 
     /// The size in device pixels.

@@ -146,6 +146,7 @@ impl ShapedRun<'_> {
             style,
             synthetic_bold_bits: (self.synthetic_bold * self.size).to_bits(),
             synthetic_slant_bits: self.synthetic_slant.to_bits(),
+            hinted: true,
         }
     }
 

@@ -25,6 +25,7 @@
 
 mod mode;
 mod part;
+pub mod text_gamma;
 
 pub use crate::mode::{entry, epilogue, fragment_entry, vertex_entry};
 pub use crate::part::{PART_NAMES, part};
@@ -88,6 +89,9 @@ pub const MODULES: &[(&str, &[&str])] = &[
 /// here rather than at the top of the file that needs it.
 pub const PRELUDES: &[(&str, &str)] = &[("subpixel_sprite", "enable dual_source_blending;")];
 
+/// The modules that read [`text_gamma`]'s tables.
+pub const GAMMA_TABLE_MODULES: &[&str] = &["mono_sprite", "subpixel_sprite"];
+
 /// How many bytes of parameters an effect may declare.
 ///
 /// Four vectors of four floats. The block is bound beside the draw rather than read per instance,
@@ -117,7 +121,14 @@ pub fn module(name: &str) -> Option<String> {
         .map(|(_, text)| *text)
         .collect();
     pieces.extend(parts.iter().map(|piece| part(piece)));
-    Some(pieces.join("\n"))
+    let mut source = pieces.join("\n");
+    // The text-gamma tables are computed rather than written, so they are appended to the modules
+    // that read them instead of being a part.
+    if GAMMA_TABLE_MODULES.contains(&name) {
+        source.push('\n');
+        source.push_str(&text_gamma::wgsl());
+    }
+    Some(source)
 }
 
 /// The whole source of an application effect written for `mode`.

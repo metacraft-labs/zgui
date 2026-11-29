@@ -236,12 +236,12 @@ pub fn structures(module: Module) -> Vec<Reflected> {
         Module::MonoSprite => reflected!(
             MonoSprite,
             "Sprite",
-            [order, reserved, bounds, color, tile, clip, transform]
+            [order, flags, bounds, color, tile, clip, transform]
         ),
         Module::SubpixelSprite => reflected!(
             SubpixelSprite,
             "Sprite",
-            [order, reserved, bounds, color, tile, clip, transform]
+            [order, flags, bounds, color, tile, clip, transform]
         ),
         Module::ColorSprite => reflected!(
             ColorSprite,
