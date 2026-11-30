@@ -22,6 +22,19 @@
 //! received what bubbled up from the element actually under the pointer would receive nothing at
 //! all.
 //!
+//! # The element under the pointer, and the events that bubble
+//!
+//! [`PointerOver`](EventKind::PointerOver) and [`PointerOut`](EventKind::PointerOut) are the other
+//! half of the browser's model: one dispatch each time the element under the pointer changes, aimed
+//! at the element entered and at the element left, and they bubble. They are what a container
+//! listens for to hear the pointer moving from one of its children to another, which the
+//! non-bubbling pair cannot tell it: a menu that opens whichever item the pointer is on, with one
+//! listener for all of them. The element under the pointer is the deepest element of the hovered
+//! path, so it is read off the same two lists: the last element entered, or, when the move only
+//! left elements, the parent of the outermost one left. The order is the browser's: the element
+//! left hears `pointer_out` before the departures, and the element entered hears `pointer_over`
+//! before the arrivals.
+//!
 //! # Why they are queued rather than sent where they are computed
 //!
 //! The crossing is computed while the event that caused it is still being routed, with the
@@ -29,7 +42,7 @@
 //! re-enter that batch. So the crossing is recorded and the events go out where every other
 //! consequence of a handler goes out: after the dispatch that caused it has finished.
 
-use zgui_dom::NodeKey;
+use zgui_dom::{DocumentStore, NodeKey, NodeKind};
 use zgui_vocab::{EventKind, Payload, PointerEvent, Timestamp};
 
 use crate::window::Window;
@@ -53,10 +66,36 @@ impl Window {
     /// is the one the browser event model uses and the one a nested wrapper needs: a departure is
     /// announced from the innermost element outwards, and an arrival from the outermost inwards.
     pub(crate) fn note_crossings(&mut self, moved: &zgui_input::Moved, pointer: PointerEvent) {
+        let (was_under, now_under) = {
+            let document = self.document.borrow();
+            let store = document.store();
+            let deepest = |gained: &[NodeKey], lost: &[NodeKey]| match gained.last() {
+                Some(node) => Some(*node),
+                None => lost.first().and_then(|node| parent_element(store, *node)),
+            };
+            (
+                deepest(&moved.left, &moved.entered),
+                deepest(&moved.entered, &moved.left),
+            )
+        };
+        if let Some(node) = was_under {
+            self.pending_crossings.push(Crossing {
+                node,
+                kind: EventKind::PointerOut,
+                pointer,
+            });
+        }
         for node in moved.left.iter().rev() {
             self.pending_crossings.push(Crossing {
                 node: *node,
                 kind: EventKind::PointerLeave,
+                pointer,
+            });
+        }
+        if let Some(node) = now_under {
+            self.pending_crossings.push(Crossing {
+                node,
+                kind: EventKind::PointerOver,
                 pointer,
             });
         }
@@ -107,5 +146,17 @@ impl Window {
                 timestamp,
             );
         }
+    }
+}
+
+/// The element `node` sits in, or `None` for the root or a node no longer in the document.
+fn parent_element(store: &DocumentStore, node: NodeKey) -> Option<NodeKey> {
+    let mut index = store.core(store.index_of(node)?).parent()?;
+    loop {
+        let record = store.core(index);
+        if record.kind() == NodeKind::Element {
+            return Some(record.key());
+        }
+        index = record.parent()?;
     }
 }

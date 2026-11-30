@@ -59,6 +59,10 @@ events! {
         "A pointer moved onto the element or one of its descendants.";
     POINTER_LEAVE: PointerLeave => PointerLeave, PointerEvent, as_pointer,
         "A pointer moved off the element and all of its descendants.";
+    POINTER_OVER: PointerOver => PointerOver, PointerEvent, as_pointer,
+        "The element under a pointer changed to this one; it bubbles.";
+    POINTER_OUT: PointerOut => PointerOut, PointerEvent, as_pointer,
+        "The element under a pointer changed away from this one; it bubbles.";
     POINTER_CANCEL: PointerCancel => PointerCancel, PointerEvent, as_pointer,
         "An interaction was taken over by something else and will produce no release.";
     CLICK: Click => Click, PointerEvent, as_pointer,

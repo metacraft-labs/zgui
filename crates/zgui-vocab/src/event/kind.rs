@@ -126,6 +126,12 @@ events! {
     PointerLeave => "pointer_leave", "pointerleave", Pointer,
         bubbles: false, cancelable: false,
         "A pointer moved off the element and all of its descendants.";
+    PointerOver => "pointer_over", "pointerover", Pointer,
+        bubbles: true, cancelable: true,
+        "The element under a pointer changed to this one: it bubbles, so an ancestor hears the pointer moving between its descendants.";
+    PointerOut => "pointer_out", "pointerout", Pointer,
+        bubbles: true, cancelable: true,
+        "The element under a pointer changed away from this one: it bubbles, as `pointer_over` does.";
     PointerCancel => "pointer_cancel", "pointercancel", Pointer,
         bubbles: true, cancelable: false,
         "An interaction was taken over by something else and will produce no release.";
