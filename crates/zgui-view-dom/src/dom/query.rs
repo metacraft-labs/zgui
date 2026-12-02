@@ -38,13 +38,27 @@ impl DocumentDom {
             .collect()
     }
 
-    /// The value of one of `node`'s attributes. `class` reads the class list, space-separated.
+    /// The value of one of `node`'s attributes. `class` reads the class list, space-separated;
+    /// `style` reads the element's own declarations as a browser's attribute does: the text they
+    /// were written with, or serialized as the CSSOM serializes them once one has been written
+    /// alone (`zgui_dom::DocumentStore::style_attribute`).
     pub fn attribute(&self, node: NodeId, name: AttrName) -> Option<String> {
         if name.as_str() == "class" {
             return crate::dom::attrs::class_attribute(&self.classes(node));
         }
         let document = self.document();
         let index = id::resolve(&document, node);
+        if name.as_str() == "style" {
+            // The text it was written with while it is kept (a whole-text write, a template's
+            // literal), the declarations serialized once one has been written alone: as a
+            // browser's attribute reads.
+            let kept = document
+                .node(index)
+                .attrs()
+                .find(|attr| attr.name == name)
+                .map(|attr| attr.value.as_str().to_owned());
+            return kept.or_else(|| document.store().style_attribute(index));
+        }
         if name.as_str() == "id" {
             // Held in the node record, where `set_attribute` puts it for matching.
             return document

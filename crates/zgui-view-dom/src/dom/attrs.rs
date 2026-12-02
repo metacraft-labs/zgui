@@ -159,7 +159,13 @@ impl Dom for DocumentDom {
             return;
         };
         let block = style.map(|style| self.style_block(style));
-        self.edit(|edit| edit.set_inline_style_block(index, block));
+        self.edit(|edit| {
+            edit.set_inline_style_block(index, block);
+            // The shared style's text, read back as written until a declaration is written alone.
+            if let Some(style) = style {
+                edit.keep_style_text(index, Some(style.css()));
+            }
+        });
     }
 
     fn set_paint(&self, el: NodeId, property: PaintProperty, value: Option<&str>) {
@@ -310,7 +316,6 @@ impl Dom for DocumentDom {
     }
 }
 
-
 /// Writes one attribute an author named, wherever the document keeps it.
 ///
 /// `id` is not an attribute in the document: it lives in the node record, which is where matching
@@ -327,6 +332,10 @@ pub(crate) fn write_attribute(
 ) {
     if name.as_str() == "id" {
         edit.set_id(el, value.filter(|v| !v.is_empty()).map(Ident::new));
+    } else if name.as_str() == "style" {
+        // The `style` attribute is the element's own declarations, as in a browser: writing it
+        // replaces them, and reading it serializes them.
+        edit.set_inline_style(el, value);
     } else {
         edit.set_attribute(el, name, value.map(Into::into));
     }

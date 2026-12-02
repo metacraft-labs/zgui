@@ -95,3 +95,59 @@ fn attributes_read_back_and_class_reads_the_class_list() {
         None
     );
 }
+
+/// `style` reads back as a browser's attribute does: the text it was written with, until one
+/// declaration is written alone; from then on the declarations, serialized. Expected values are
+/// what Chromium 143's `getAttribute("style")` answers for the same writes.
+#[test]
+fn the_style_attribute_reads_back_as_written_until_a_declaration_is_written_alone() {
+    let document = Rc::new(RefCell::new(Document::new()));
+    let dom = DocumentDom::new(Rc::clone(&document));
+    let el = dom.create_element(ElementName::new("box"));
+    let style = zgui_interned::AttrName::new("style");
+    assert_eq!(dom.attribute(el, style), None);
+
+    dom.set_attribute(el, style, Some("position: absolute; left: 0"));
+    assert_eq!(
+        dom.attribute(el, style).as_deref(),
+        Some("position: absolute; left: 0")
+    );
+
+    dom.set_style_text(el, Some("visibility: hidden"));
+    assert_eq!(
+        dom.attribute(el, style).as_deref(),
+        Some("visibility: hidden")
+    );
+
+    dom.set_style_property(el, "width", Some("10px"));
+    assert_eq!(
+        dom.attribute(el, style).as_deref(),
+        Some("visibility: hidden; width: 10px;")
+    );
+
+    dom.set_attribute(el, style, None);
+    assert_eq!(dom.attribute(el, style), None);
+}
+
+/// A template's shared style reads back as its literal; one declaration written over it, and the
+/// attribute is the declarations serialized: the rewritten property in its place, the new one
+/// after, as Chromium serializes them.
+#[test]
+fn a_templates_style_and_one_declaration_over_it_read_back_in_chromiums_order() {
+    let document = Rc::new(RefCell::new(Document::new()));
+    let dom = DocumentDom::new(Rc::clone(&document));
+    let el = dom.create_element(ElementName::new("box"));
+    let style = zgui_interned::AttrName::new("style");
+    let shared = zgui_view::StyleId::new("display: flex; color: red; width: 10px");
+    dom.set_style(el, Some(&shared));
+    assert_eq!(
+        dom.attribute(el, style).as_deref(),
+        Some("display: flex; color: red; width: 10px")
+    );
+    dom.set_style_property(el, "color", Some("blue"));
+    dom.set_style_property(el, "height", Some("5px"));
+    assert_eq!(
+        dom.attribute(el, style).as_deref(),
+        Some("display: flex; color: blue; width: 10px; height: 5px;")
+    );
+}

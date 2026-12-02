@@ -131,3 +131,165 @@ fn writing_the_same_declaration_twice_asks_the_engine_for_nothing_the_second_tim
         "removing a declaration that was never there is not a change"
     );
 }
+
+/// `getAttribute("style")`: what the element declares of its own, serialized, whichever way it
+/// was written.
+#[test]
+fn the_style_attribute_reads_back_every_way_the_block_is_written() {
+    let (document, root) = one();
+    assert_eq!(document.store().style_attribute(root), None);
+
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(
+                root,
+                Some("position: absolute; visibility: hidden; pointer-events: none"),
+            );
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("position: absolute; visibility: hidden; pointer-events: none;")
+    );
+
+    document
+        .edit(&EverythingMatters, |edit| {
+            assert!(edit.set_style_property(root, "visibility", Some("visible")));
+            assert!(edit.set_style_property(root, "position", None));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("visibility: visible; pointer-events: none;")
+    );
+
+    let block = document
+        .edit(&EverythingMatters, |edit| {
+            edit.parse_style_block("display: flex; color: red")
+        })
+        .expect("not poisoned");
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style_block(root, Some(block));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("display: flex; color: red;")
+    );
+
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(root, None);
+        })
+        .expect("not poisoned");
+    assert_eq!(document.store().style_attribute(root), None);
+}
+
+/// A paint-only value after the first is held beside the block; the attribute shows it in the
+/// declaration's place, as a browser's would after `element.style.backgroundColor = …`.
+#[test]
+fn a_held_paint_value_reads_back_in_its_declarations_place() {
+    let (document, root) = one();
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(root, Some("display: block"));
+            assert!(edit.set_paint(root, "background-color", Some("red")));
+            assert!(edit.set_paint(root, "background-color", Some("rgb(0, 128, 255)")));
+            assert!(edit.set_paint(root, "opacity", Some("0.5")));
+            assert!(edit.set_paint(root, "opacity", Some("0.25")));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("display: block; background-color: rgb(0, 128, 255); opacity: 0.25;")
+    );
+}
+
+/// One declaration written over a block keeps its place when the block already declares it and
+/// is appended when it does not, as the CSSOM's `setProperty` writes it: the attribute reads back
+/// in the order Chromium shows.
+#[test]
+fn a_rewritten_declaration_keeps_its_place_and_a_new_one_is_appended() {
+    let (document, root) = one();
+    let block = document
+        .edit(&EverythingMatters, |edit| {
+            edit.parse_style_block("display: flex; color: red; width: 10px")
+        })
+        .expect("not poisoned");
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style_block(root, Some(block));
+            assert!(edit.set_style_property(root, "color", Some("blue")));
+            assert!(edit.set_style_property(root, "height", Some("5px")));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("display: flex; color: blue; width: 10px; height: 5px;")
+    );
+}
+
+/// A shorthand written over one of its longhands, and a longhand over its shorthand, read back as
+/// Chromium 143 answers `getAttribute("style")` after the same `setProperty`.
+#[test]
+fn a_shorthand_over_its_longhand_and_a_longhand_over_its_shorthand_read_back_as_chromium() {
+    let (document, root) = one();
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(root, Some("margin: 0; margin-left: 5px"));
+            assert!(edit.set_style_property(root, "margin", Some("2px")));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("margin: 2px;")
+    );
+
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(root, Some("margin-left: 5px; margin: 0"));
+            assert!(edit.set_style_property(root, "margin-left", Some("7px")));
+        })
+        .expect("not poisoned");
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("margin: 0px 0px 0px 7px;")
+    );
+}
+
+/// The text a whole-text write kept is forgotten once one declaration is written alone, and only
+/// then: a declaration that does not parse leaves it.
+#[test]
+fn the_kept_style_text_is_forgotten_once_a_declaration_is_written_alone() {
+    let (document, root) = one();
+    let kept = |document: &Document| {
+        document
+            .node(root)
+            .attrs()
+            .find(|attr| attr.name.as_str() == "style")
+            .map(|attr| attr.value.as_str().to_owned())
+    };
+    document
+        .edit(&EverythingMatters, |edit| {
+            edit.set_inline_style(root, Some("left: 0"));
+        })
+        .expect("not poisoned");
+    assert_eq!(kept(&document).as_deref(), Some("left: 0"));
+    document
+        .edit(&EverythingMatters, |edit| {
+            assert!(!edit.set_style_property(root, "left", Some("not-a-length")));
+        })
+        .expect("not poisoned");
+    assert_eq!(kept(&document).as_deref(), Some("left: 0"));
+    document
+        .edit(&EverythingMatters, |edit| {
+            assert!(edit.set_style_property(root, "top", Some("1px")));
+        })
+        .expect("not poisoned");
+    assert_eq!(kept(&document), None);
+    assert_eq!(
+        document.store().style_attribute(root).as_deref(),
+        Some("left: 0px; top: 1px;")
+    );
+}

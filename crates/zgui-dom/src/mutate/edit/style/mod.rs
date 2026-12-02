@@ -24,11 +24,15 @@ mod parse;
 use style::invalidation::element::restyle_hints::RestyleHint;
 use style::properties::PropertyDeclarationBlock;
 use style::shared_lock::SharedRwLock;
-use zgui_interned::CustomPropertyName;
+use zgui_interned::{AttrName, CustomPropertyName};
+use zgui_vocab::SharedString;
 
 use crate::id::node_key::NodeIndex;
 use crate::mutate::edit::Edit;
 use crate::side::inline_style::StyleBlock;
+
+/// The attribute an element's own declarations are written and read as.
+const STYLE_ATTRIBUTE: &str = "style";
 
 impl Edit<'_> {
     /// Replaces every declaration `node` carries of its own with the ones `css` spells out.
@@ -40,6 +44,7 @@ impl Edit<'_> {
     ///
     /// Panics if `node` names no live node of the document.
     pub fn set_inline_style(&mut self, node: NodeIndex, css: Option<&str>) {
+        self.keep_style_text(node, css);
         let parsed = css.map(parse::attribute).filter(|block| !block.is_empty());
         let store = self.store();
         let key = store.key_of(node);
@@ -62,6 +67,7 @@ impl Edit<'_> {
     ///
     /// Panics if `node` names no live node of the document.
     pub fn set_inline_style_block(&mut self, node: NodeIndex, block: Option<StyleBlock>) {
+        self.drop_style_text(node);
         let store = self.store();
         let key = store.key_of(node);
         let slot = store.columns_mut().inline_style.get_mut(key);
@@ -135,7 +141,35 @@ impl Edit<'_> {
         }
         *slot = (!over.is_empty()).then(|| Box::new(over));
         crate::mutate::ancestors::mark(self.store(), node, crate::Dirty::REPAINT);
+        self.drop_style_text(node);
         true
+    }
+
+    /// Keeps `css` as the text of `node`'s `style` attribute, read back as it was written, the
+    /// way a browser keeps the attribute until a declaration is written through `element.style`.
+    pub fn keep_style_text(&mut self, node: NodeIndex, css: Option<&str>) {
+        self.set_attribute(
+            node,
+            AttrName::new(STYLE_ATTRIBUTE),
+            css.map(SharedString::from),
+        );
+    }
+
+    /// Forgets the text `node`'s `style` attribute was written with, once one declaration has been
+    /// written alone: from then on the attribute reads back the block, serialized
+    /// ([`DocumentStore::style_attribute`]). Nothing is written when no text is kept, so a
+    /// declaration animating frame after frame pays for this once.
+    ///
+    /// [`DocumentStore::style_attribute`]: crate::arena::store::DocumentStore::style_attribute
+    fn drop_style_text(&mut self, node: NodeIndex) {
+        let kept = self
+            .document()
+            .node(node)
+            .attrs()
+            .any(|attr| attr.name.as_str() == STYLE_ATTRIBUTE);
+        if kept {
+            self.set_attribute(node, AttrName::new(STYLE_ATTRIBUTE), None);
+        }
     }
 
     /// Whether `node`'s own declarations set `property` (for `border-color`, its top side).
@@ -246,6 +280,9 @@ impl Edit<'_> {
         if changed {
             self.recascade(node);
         }
+        if changed || value.is_some() {
+            self.drop_style_text(node);
+        }
         Some(changed)
     }
 
@@ -283,6 +320,74 @@ impl Edit<'_> {
         batch
             .hints
             .record(store, node, RestyleHint::RESTYLE_STYLE_ATTRIBUTE);
+    }
+}
+
+impl crate::arena::store::DocumentStore {
+    /// The `style` attribute of `node`: its own declarations, serialized as the CSSOM serializes a
+    /// declaration block (`cssText`), or `None` when it declares nothing of its own.
+    ///
+    /// The block is kept parsed, not as the text that set it, so this is what a browser's
+    /// `getAttribute("style")` answers once a declaration has been written through
+    /// `element.style`: every way a view writes the block (the whole text, one declaration, a
+    /// template's shared block) reads back the same way. A paint-only value
+    /// ([`Edit::set_paint`]) after the first is held beside the block, not in it, and is read
+    /// back in its place, as the browser's attribute would show it.
+    pub fn style_attribute(&self, node: NodeIndex) -> Option<String> {
+        let key = self.key_of(node);
+        let columns = self.columns();
+        let block = columns.inline_style.get(key).and_then(Option::as_ref);
+        let over = columns.paint.get(key).and_then(Option::as_deref);
+        if block.is_none() && over.is_none() {
+            return None;
+        }
+        let mut own = match block {
+            Some(block) => block.read_with(&self.lock().read()).clone(),
+            None => PropertyDeclarationBlock::new(),
+        };
+        // A held value replaces its declaration in place, as `element.style` writes it.
+        if let Some(over) = over {
+            let mut put = |property: &str, value: String| {
+                if let Some(id) = parse::property_id(property) {
+                    let _ = parse::set(&mut own, property, &id, &value);
+                }
+            };
+            if let Some(color) = over.background_color {
+                put("background-color", legacy_rgb(color));
+            }
+            if let Some([top, right, bottom, left]) = over.border_colors {
+                put("border-top-color", legacy_rgb(top));
+                put("border-right-color", legacy_rgb(right));
+                put("border-bottom-color", legacy_rgb(bottom));
+                put("border-left-color", legacy_rgb(left));
+            }
+            if let Some(color) = over.outline_color {
+                put("outline-color", legacy_rgb(color));
+            }
+            if let Some(opacity) = over.opacity {
+                put("opacity", opacity.to_string());
+            }
+        }
+        let mut css = String::new();
+        own.to_css(&mut css).ok()?;
+        Some(css)
+    }
+}
+
+/// `color` as the legacy `rgb()` / `rgba()` syntax, which is how a browser serializes an sRGB
+/// colour in a declaration block.
+fn legacy_rgb(color: style::color::AbsoluteColor) -> String {
+    let c = color.into_srgb_legacy();
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    let (r, g, b) = (
+        byte(c.components.0),
+        byte(c.components.1),
+        byte(c.components.2),
+    );
+    if c.alpha >= 1.0 {
+        format!("rgb({r}, {g}, {b})")
+    } else {
+        format!("rgba({r}, {g}, {b}, {})", c.alpha.clamp(0.0, 1.0))
     }
 }
 

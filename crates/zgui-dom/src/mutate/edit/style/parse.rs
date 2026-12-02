@@ -15,7 +15,10 @@ use std::str::FromStr;
 
 use servo_arc::Arc as ServoArc;
 use style::context::QuirksMode;
-use style::properties::{Importance, PropertyDeclarationBlock, PropertyId, parse_style_attribute};
+use style::properties::{
+    Importance, PropertyDeclarationBlock, PropertyId, SourcePropertyDeclaration,
+    SourcePropertyDeclarationUpdate, parse_style_attribute,
+};
 use style::stylesheets::{CssRuleType, UrlExtraData};
 
 /// The base a declaration's URL-valued components resolve against.
@@ -104,9 +107,19 @@ pub(crate) fn set(
             return Wrote::Unchanged;
         }
     }
+    // Written as the CSSOM's `setProperty` writes it ("set a CSS declaration"): a property the
+    // block already declares keeps its place and takes the new value; a new one is appended. A
+    // parser's `push` would move it to the end, and the block would then serialize, and read back
+    // as the `style` attribute, in an order no browser shows.
+    let mut source = SourcePropertyDeclaration::default();
     for declaration in parsed.declarations() {
-        block.push(declaration.clone(), Importance::Normal);
+        source.declarations.push(declaration.clone());
     }
+    let mut updates = SourcePropertyDeclarationUpdate::default();
+    if !block.prepare_for_update(&source, Importance::Normal, &mut updates) {
+        return Wrote::Unchanged;
+    }
+    block.update(source.drain(), Importance::Normal, &mut updates);
     Wrote::Changed
 }
 

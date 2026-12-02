@@ -71,6 +71,11 @@ impl DocumentDom {
                         }
                         if let Some(block) = &blocks[at] {
                             edit.set_inline_style_block(el, Some(block.clone()));
+                            // The template's literal, read back as written, as a cloned
+                            // element's `style` attribute is.
+                            if let Some(style) = &node.style {
+                                edit.keep_style_text(el, Some(style.css()));
+                            }
                         }
                         el
                     }
