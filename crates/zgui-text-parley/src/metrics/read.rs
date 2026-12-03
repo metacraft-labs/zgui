@@ -7,7 +7,7 @@ use zgui_text::FaceMetrics;
 use zgui_text_style::FontVariation;
 
 /// The character `ch` measures against.
-const ZERO: char = '0';
+pub(crate) const ZERO: char = '0';
 
 /// The character `ic` measures against — the CJK water ideograph, which is square by definition.
 const IDEOGRAPH: char = '\u{6c34}';

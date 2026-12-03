@@ -6,9 +6,9 @@ use zgui_interned::Ident;
 use zgui_text::{FaceId, FaceRecord, FontData, FontError, FontSource};
 use zgui_text_style::GenericFamily;
 
-use crate::font::query::first_match;
+use crate::font::query::{first_match, match_for};
 use crate::font::register::register_into;
-use crate::font::resolve::{self, QueryEntry};
+use crate::font::resolve;
 use crate::system::{Enumeration, FontSystem};
 
 impl FontSource for FontSystem {
@@ -60,28 +60,10 @@ impl FontSource for FontSystem {
     }
 
     fn resolve_for(&self, query: &zgui_text::FaceQuery<'_>, character: char) -> Option<FaceId> {
-        let mut families = resolve::families(query);
+        let families = resolve::families(query);
         let attributes = resolve::attributes(query);
         let sweep = self.options().enumeration == Enumeration::Registered;
-        self.locked(|shared| {
-            if let Some(found) = first_match(shared, &families, attributes, Some(character)) {
-                return Some(found);
-            }
-            if !sweep {
-                return None;
-            }
-            // A collection with no system behind it has no fallback list of its own, so the
-            // registered families *are* the fallback list. Sweeping them is bounded by what the
-            // application registered, which is why it is only done in this mode: over an
-            // enumerated system it would be a walk of every face installed.
-            let names: Vec<String> = shared
-                .collection
-                .family_names()
-                .map(str::to_owned)
-                .collect();
-            families.extend(names.into_iter().map(QueryEntry::Named));
-            first_match(shared, &families, attributes, Some(character))
-        })
+        self.locked(|shared| match_for(shared, &families, attributes, character, sweep))
     }
 
     fn face(&self, id: FaceId) -> Option<FaceRecord> {

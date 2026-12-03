@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::thread;
 
 use zgui_geom::CssPx;
+use zgui_interned::Ident;
 use zgui_text::{FaceQuery, FontMetricsSource, FontSource};
 use zgui_text_parley::{BASE_SIZE, FontSystem, FontSystemOptions, MONOSPACE_BASE_SIZE};
-use zgui_text_style::{GenericFamily, TextStyle};
+use zgui_text_style::{FamilyName, FontFamilyList, GenericFamily, TextStyle};
 
 /// How many sizes the load below asks about.
 const SIZES: [f32; 8] = [12.0, 13.0, 14.0, 16.0, 18.0, 20.0, 24.0, 32.0];
@@ -108,6 +109,50 @@ fn an_unmatched_query_reports_no_metrics_rather_than_failing() {
         CssPx(8.0),
         "and each dependent unit takes its documented fallback"
     );
+}
+
+/// A family list naming no available face is measured in the face its text falls back to.
+///
+/// CSS resolves `ch` against the first available font, after fallback. An Event Log cell styled
+/// `font-family: "SpaceMono"` on a host without that face drew its digits in the fallback face,
+/// about 10px each at 16px, while `5ch` came out at the 0.5em fallback: 40px, where a browser
+/// gives five of the fallback face's zeros.
+#[test]
+fn an_unavailable_family_is_measured_in_the_face_its_text_falls_back_to() {
+    let fonts = support::fonts();
+    let unavailable = TextStyle {
+        family: FontFamilyList::from_iter([FamilyName::Named(Ident::new("NoSuchFace"))]),
+        size: CssPx(16.0),
+        ..TextStyle::initial()
+    };
+    let query = FaceQuery::of(&unavailable);
+    let drawn = fonts
+        .resolve_for(&query, '0')
+        .expect("the shaper draws a zero in some registered face");
+    let family = fonts.face(drawn).expect("the face is known").family;
+    let named = TextStyle {
+        family: FontFamilyList::from_iter([FamilyName::Named(family)]),
+        size: CssPx(16.0),
+        ..TextStyle::initial()
+    };
+
+    let metrics = fonts.face_metrics(&query, CssPx(16.0), false);
+    let expected = fonts.face_metrics(&FaceQuery::of(&named), CssPx(16.0), false);
+    let zero = metrics
+        .zero_advance
+        .expect("the zero the text is drawn with has an advance");
+    assert_eq!(
+        Some(zero),
+        expected.zero_advance,
+        "the fallback face's own zero"
+    );
+    assert_ne!(
+        metrics.zero_advance_or_fallback(CssPx(16.0), true),
+        CssPx(8.0),
+        "5ch is five of the drawn zeros, not five half-ems"
+    );
+    assert_eq!(metrics.x_height, expected.x_height);
+    assert_eq!(metrics.cap_height, expected.cap_height);
 }
 
 /// The generic roles carry the sizes an environment configures them with.

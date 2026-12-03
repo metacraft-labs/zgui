@@ -80,3 +80,32 @@ pub(crate) fn first_match(
             }),
     )
 }
+
+/// The face `character` is drawn in under `families`, as the shaper falls back to it.
+///
+/// The first family that can draw it, then the script's fallback list. Over a collection with no
+/// system behind it (`sweep`), that list is empty, so the registered families stand in for it.
+/// Sweeping them is bounded by what the application registered, which is why it is only done in
+/// that mode: over an enumerated system it would be a walk of every face installed.
+pub(crate) fn match_for(
+    shared: &mut Shared,
+    families: &[QueryEntry],
+    attributes: fontique::Attributes,
+    character: char,
+    sweep: bool,
+) -> Option<FaceId> {
+    if let Some(found) = first_match(shared, families, attributes, Some(character)) {
+        return Some(found);
+    }
+    if !sweep {
+        return None;
+    }
+    let mut families = families.to_vec();
+    let names: Vec<String> = shared
+        .collection
+        .family_names()
+        .map(str::to_owned)
+        .collect();
+    families.extend(names.into_iter().map(QueryEntry::Named));
+    first_match(shared, &families, attributes, Some(character))
+}

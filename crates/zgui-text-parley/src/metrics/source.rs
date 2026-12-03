@@ -4,9 +4,10 @@ use zgui_geom::CssPx;
 use zgui_text::{FaceMetrics, FaceQuery, FontMetricsSource};
 use zgui_text_style::GenericFamily;
 
+use crate::font::query::match_for;
 use crate::metrics::memo::MemoKey;
-use crate::metrics::read::face_metrics;
-use crate::system::FontSystem;
+use crate::metrics::read::{ZERO, face_metrics};
+use crate::system::{Enumeration, FontSystem};
 
 /// The default size a proportional family starts from.
 pub const BASE_SIZE: CssPx = CssPx(16.0);
@@ -108,35 +109,52 @@ impl FontSystem {
 
     /// Resolves the face and reads its metrics, taking the collection's lock exactly once.
     ///
-    /// A query that matches no face at all reports the default metrics — every optional field
-    /// absent and a zero ascent — rather than failing. A document styled with a family nothing
-    /// provides still has to cascade, and each font-relative unit then resolves against its
-    /// documented fallback fraction.
+    /// A family list that names no available face is measured in the face the shaper falls back
+    /// to for a digit zero (`match_for`), which is the face that text is drawn in. CSS resolves
+    /// `ch` and its siblings against the first *available* font, after fallback: a list of only
+    /// unavailable families measured as nothing put `5ch` at the 0.5em fallback (40px at 16px)
+    /// while the zeros it was meant to hold were drawn ~10px each in the fallback face.
+    ///
+    /// Only when even that finds no face, the default metrics — every optional field absent and
+    /// a zero ascent — rather than failing. A document styled with a family nothing provides still
+    /// has to cascade, and each font-relative unit then resolves against its documented fallback
+    /// fraction.
     fn read_metrics(&self, query: &FaceQuery<'_>, size: CssPx, vertical: bool) -> FaceMetrics {
         let families = crate::font::resolve::families(query);
         let attributes = crate::font::resolve::attributes(query);
         let variations = query.variations.to_vec();
+        let sweep = self.options().enumeration == Enumeration::Registered;
         self.locked(|shared| {
             let mut answer = None;
-            let crate::system::shared::Shared {
-                collection,
-                sources,
-                ..
-            } = shared;
-            let mut lookup = collection.query(sources);
-            lookup.set_families(families.iter().map(|entry| match entry {
-                crate::font::resolve::QueryEntry::Named(name) => {
-                    fontique::QueryFamily::Named(name.as_str())
-                }
-                crate::font::resolve::QueryEntry::Generic(generic) => {
-                    fontique::QueryFamily::Generic(*generic)
-                }
-            }));
-            lookup.set_attributes(attributes);
-            lookup.matches_with(|font| {
-                answer = face_metrics(font.blob.data(), font.index, size, &variations, vertical);
-                fontique::QueryStatus::Stop
-            });
+            {
+                let crate::system::shared::Shared {
+                    collection,
+                    sources,
+                    ..
+                } = shared;
+                let mut lookup = collection.query(sources);
+                lookup.set_families(families.iter().map(|entry| match entry {
+                    crate::font::resolve::QueryEntry::Named(name) => {
+                        fontique::QueryFamily::Named(name.as_str())
+                    }
+                    crate::font::resolve::QueryEntry::Generic(generic) => {
+                        fontique::QueryFamily::Generic(*generic)
+                    }
+                }));
+                lookup.set_attributes(attributes);
+                lookup.matches_with(|font| {
+                    answer =
+                        face_metrics(font.blob.data(), font.index, size, &variations, vertical);
+                    fontique::QueryStatus::Stop
+                });
+            }
+            if answer.is_none() {
+                answer = match_for(shared, &families, attributes, ZERO, sweep)
+                    .and_then(|id| shared.faces.get(id))
+                    .and_then(|entry| {
+                        face_metrics(entry.blob.data(), entry.index, size, &variations, vertical)
+                    });
+            }
             answer.unwrap_or_default()
         })
     }
