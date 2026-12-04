@@ -470,16 +470,16 @@ fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) ->
             .map(|cluster| cluster.advance.0)
             .sum();
         let after_spaces = width - spaces;
-        let hanging = if on_line.iter().any(|(geometry, before)| {
-            !geometry.glued && *before + geometry.width.0 > after_spaces
-        }) {
+        let hanging = if on_line
+            .iter()
+            .any(|(geometry, before)| !geometry.glued && *before + geometry.width.0 > after_spaces)
+        {
             0.0
         } else {
             spaces
         };
-        let offset = band.map_or(0.0, |band| band.offset.0)
-            + align_offset(request, CssPx(width - hanging + indent), band).0
-            + indent;
+        let align = align_offset(request, CssPx(width - hanging + indent), band).0;
+        let offset = band.map_or(0.0, |band| band.offset.0) + align + indent;
 
         let baseline = CssPx(top.0 + ascent.0);
         for (geometry, before) in on_line {
@@ -501,6 +501,7 @@ fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) ->
             height: CssPx(ascent.0 + descent.0),
             width: CssPx(width),
             offset: CssPx(offset),
+            align: CssPx(align),
         });
         top = CssPx(top.0 + ascent.0 + descent.0);
     }

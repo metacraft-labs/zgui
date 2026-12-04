@@ -410,6 +410,17 @@ fn read(engine: &ShapedLayout, has_boxes: bool) -> BrokenParagraph {
             height: CssPx(metrics.line_height),
             width: CssPx(metrics.advance),
             offset: CssPx(metrics.offset + metrics.inline_min_coord),
+            // The engine's offset less where the line would start unaligned: its indent, less in
+            // right-to-left text the trailing white space it hangs.
+            align: CssPx(
+                metrics.offset
+                    - if layout.is_rtl() {
+                        line.indent() - metrics.trailing_whitespace
+                    } else {
+                        line.indent()
+                    }
+                    + 0.0,
+            ),
         });
         if has_boxes {
             for item in line.items() {

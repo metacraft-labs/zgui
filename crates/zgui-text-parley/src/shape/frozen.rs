@@ -312,6 +312,7 @@ impl Frozen {
         }
         let max_advance = request.max_advance.map_or(f32::MAX, |width| width.0);
         let mut offsets = SmallVec::with_capacity(self.lines.len());
+        let mut aligns: SmallVec<[f32; 4]> = SmallVec::with_capacity(self.lines.len());
         for (index, (line, kept)) in self.lines.iter().zip(&geometry.lines).enumerate() {
             let indent = indent_of(index);
             let mut inline_max = INLINE_MIN + max_advance;
@@ -334,19 +335,24 @@ impl Frozen {
                 }
             }
             offsets.push(offset);
+            aligns.push(offset - indent + 0.0);
         }
 
-        let kept = width.to_bits() == geometry.size.width.0.to_bits()
-            && offsets
-                .iter()
-                .zip(&geometry.lines)
-                .all(|(offset, line)| (offset + INLINE_MIN).to_bits() == line.offset.0.to_bits());
+        let kept =
+            width.to_bits() == geometry.size.width.0.to_bits()
+                && offsets.iter().zip(&aligns).zip(&geometry.lines).all(
+                    |((offset, align), line)| {
+                        (offset + INLINE_MIN).to_bits() == line.offset.0.to_bits()
+                            && align.to_bits() == line.align.0.to_bits()
+                    },
+                );
         let broken = if kept {
             last.clone()
         } else {
             let mut lines = geometry.lines.clone();
-            for (line, offset) in lines.iter_mut().zip(&offsets) {
+            for ((line, offset), align) in lines.iter_mut().zip(&offsets).zip(&aligns) {
                 line.offset = CssPx(offset + INLINE_MIN);
+                line.align = CssPx(*align);
             }
             BrokenParagraph {
                 geometry: Arc::new(TextGeometry {

@@ -120,3 +120,32 @@ fn a_max_content_box_holding_an_inline_block_asks_it_how_wide_it_wants_to_be() {
     let widths = widths(&store);
     assert_eq!(widths[1], 88.0, "the whole sentence, not its longest word");
 }
+
+#[test]
+fn a_centred_box_sized_to_its_content_is_as_wide_as_its_content() {
+    // A box sized to its content is sized from its content's own width (CSS 2.2 §10.3.5 and
+    // §10.3.7), whatever its `text-align`. Measured against the 400px it might fill, a centred line
+    // sits half of what it leaves free in from the start edge, and counting that shift made each of
+    // these a 240px box — the shift and the text together — rather than an 80px one. CodeTracer's
+    // Event Log centres its `#` cells, and the hidden run it measures a character in carries their
+    // classes, so a character there read 84px and every number was cut to nothing.
+    for (sizing, align) in [
+        ("position: absolute; left: 0; top: 0", "left"),
+        ("position: absolute; left: 0; top: 0", "center"),
+        ("float: left", "left"),
+        ("float: left", "center"),
+    ] {
+        let store = lay_out_fixture(
+            Element::new("root").children(vec![Element::new("wrap").text("0000000000")]),
+            &format!(
+                "root {{ display: block; position: relative; width: 400px }}
+                 wrap {{ display: block; {sizing}; text-align: {align} }}"
+            ),
+        );
+        let widths = widths(&store);
+        assert_eq!(
+            widths[1], 80.0,
+            "{sizing}, text-align: {align}: ten 8px zeros"
+        );
+    }
+}

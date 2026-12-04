@@ -29,6 +29,12 @@ impl<'a, B: Brush> Line<'a, B> {
         self.data.break_reason
     }
 
+    /// ZGUI-PATCH: the text indent this line starts with, which the alignment offset in
+    /// [`metrics`](Self::metrics) includes.
+    pub fn indent(&self) -> f32 {
+        self.data.indent
+    }
+
     /// Returns the range of text for the line.
     pub fn text_range(&self) -> Range<usize> {
         self.data.text_range.clone()

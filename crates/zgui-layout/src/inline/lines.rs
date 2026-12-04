@@ -40,6 +40,8 @@ pub struct LineBox {
     pub width: f32,
     /// How far in from the context's start edge the content begins.
     pub offset: f32,
+    /// How much of `offset` is `text-align`'s shift, which [`width`] leaves out.
+    pub align: f32,
     /// Where the line is cut off, when it reaches past its box and the box marks the cut.
     ///
     /// Absent for every line that fits, which is nearly all of them, and absent for a box whose
@@ -97,7 +99,10 @@ pub fn compute(
             let Some(at) = boxes.iter().position(|box_| box_.id == placement.id) else {
                 continue;
             };
-            if alignments.get(at).is_some_and(|alignment| alignment.needs_line_box()) {
+            if alignments
+                .get(at)
+                .is_some_and(|alignment| alignment.needs_line_box())
+            {
                 to_edges = true;
                 continue;
             }
@@ -114,7 +119,9 @@ pub fn compute(
                 };
                 let height = boxes[at].height.0;
                 match alignments.get(at) {
-                    Some(Alignment::Top) => extents.below = extents.below.max(height - extents.above),
+                    Some(Alignment::Top) => {
+                        extents.below = extents.below.max(height - extents.above)
+                    }
                     Some(Alignment::Bottom) => {
                         extents.above = extents.above.max(height - extents.below);
                     }
@@ -129,6 +136,7 @@ pub fn compute(
             ink: extents.union(content),
             width: line.width.0,
             offset: line.offset.0,
+            align: line.align.0,
             ellipsis: None,
         });
         top += extents.height();
@@ -153,10 +161,16 @@ pub fn height(lines: &[LineBox]) -> f32 {
 }
 
 /// The width the lines together occupy, measured from the context's start edge.
+///
+/// Without `text-align`'s shift: it is what a box sized to its content is sized from, and CSS sizes
+/// such a box from its content's own width. A centred line broken against the space the box might
+/// fill sits half of what it leaves free in from the start edge; counting that made a centred
+/// shrink-to-fit box as wide as its shift and its text together (501px for ten zeros that are
+/// 102px in a 900px container). An indent, or a float's band, is still counted.
 pub fn width(lines: &[LineBox]) -> f32 {
     lines
         .iter()
-        .map(|line| line.offset + line.width)
+        .map(|line| line.offset - line.align + line.width)
         .fold(0.0_f32, f32::max)
 }
 
@@ -200,6 +214,7 @@ mod tests {
                         height: CssPx(10.0),
                         width: CssPx(40.0),
                         offset: CssPx(0.0),
+                        align: CssPx(0.0),
                     },
                     LineGeometry {
                         text: 5..9,
@@ -208,6 +223,7 @@ mod tests {
                         height: CssPx(10.0),
                         width: CssPx(30.0),
                         offset: CssPx(0.0),
+                        align: CssPx(0.0),
                     },
                 ],
                 size: Size::<CssPx, Css>::new(CssPx(40.0), CssPx(20.0)),

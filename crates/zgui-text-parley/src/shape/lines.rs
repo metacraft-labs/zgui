@@ -52,7 +52,7 @@ pub(crate) fn read(
     let mut lines = Vec::with_capacity(layout.len());
     let mut boxes: SmallVec<[InlineBoxPlacement; 2]> = SmallVec::new();
     for (index, line) in layout.lines().enumerate() {
-        lines.push(line_box(&line, prefix));
+        lines.push(line_box(&line, prefix, layout.is_rtl()));
         if has_boxes {
             collect_boxes(&line, index, &mut boxes);
         }
@@ -68,8 +68,16 @@ pub(crate) fn read(
 }
 
 /// One line's box, in the caller's string.
-fn line_box(line: &parley::Line<'_, SlotBrush>, prefix: usize) -> LineGeometry {
+fn line_box(line: &parley::Line<'_, SlotBrush>, prefix: usize, is_rtl: bool) -> LineGeometry {
     let metrics = line.metrics();
+    // The engine's `offset` is where an unaligned line would start (its indent, or in right-to-left
+    // text less the trailing white space it hangs) plus the alignment's shift; the shift alone is
+    // what is left once that start is taken back out.
+    let start = if is_rtl {
+        line.indent() - metrics.trailing_whitespace
+    } else {
+        line.indent()
+    };
     LineGeometry {
         text: without_prefix(line.text_range(), prefix),
         top: CssPx(top(metrics)),
@@ -77,6 +85,9 @@ fn line_box(line: &parley::Line<'_, SlotBrush>, prefix: usize) -> LineGeometry {
         height: CssPx(metrics.line_height),
         width: CssPx(metrics.advance),
         offset: CssPx(metrics.offset + metrics.inline_min_coord),
+        // `+ 0.0` turns a negative zero positive: a right-to-left line hangs `-0.0` of trailing
+        // white space, and a re-break that keeps the line is compared bit for bit.
+        align: CssPx(metrics.offset - start + 0.0),
     }
 }
 
@@ -126,7 +137,7 @@ pub(crate) fn unchanged(
         .zip(&geometry.lines)
         .zip(items)
         .all(|((line, kept), &count)| {
-            same_line(&line_box(&line, prefix), kept)
+            same_line(&line_box(&line, prefix, layout.is_rtl()), kept)
                 && u32::try_from(line.len()).ok() == Some(count)
         })
 }
@@ -139,6 +150,7 @@ fn same_line(a: &LineGeometry, b: &LineGeometry) -> bool {
         && same_bits(a.height, b.height)
         && same_bits(a.width, b.width)
         && same_bits(a.offset, b.offset)
+        && same_bits(a.align, b.align)
 }
 
 /// Whether two lengths are equal bit for bit, which tells `0.0` from `-0.0`.

@@ -408,7 +408,8 @@ fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) ->
         } else {
             spaces
         };
-        let offset = align_offset(request, CssPx(width - hanging + indent)).0 + indent;
+        let align = align_offset(request, CssPx(width - hanging + indent)).0;
+        let offset = align + indent;
 
         let baseline = CssPx(top.0 + ascent.0);
         for (geometry, before) in on_line {
@@ -431,6 +432,7 @@ fn assemble(shaped: &ShapedParagraph<MonoLayout>, request: &BreakRequest<'_>) ->
             height: CssPx(ascent.0 + descent.0),
             width: CssPx(width),
             offset: CssPx(offset),
+            align: CssPx(align),
         });
         top = CssPx(top.0 + ascent.0 + descent.0);
     }

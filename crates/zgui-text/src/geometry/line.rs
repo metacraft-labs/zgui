@@ -25,6 +25,13 @@ pub struct LineGeometry {
     /// How far the line's content is inset from the paragraph's start edge, after alignment and
     /// any indent.
     pub offset: CssPx,
+    /// How much of [`offset`](LineGeometry::offset) is `text-align`'s shift alone.
+    ///
+    /// The part a box sized to its content leaves out: CSS sizes a shrink-to-fit box from its
+    /// content's own width, and a centred line broken against the space it might fill is shifted
+    /// by half of what it leaves free. Counting that shift made ten centred zeros in a 900px
+    /// container a 501px box rather than a 102px one.
+    pub align: CssPx,
 }
 
 impl LineGeometry {

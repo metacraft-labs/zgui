@@ -126,6 +126,7 @@ impl Located {
                 height: CssPx(line.height()),
                 width: CssPx(line.width),
                 offset: CssPx(line.offset),
+                align: CssPx(line.align),
             })
             .collect();
         let key = resolution.key;
