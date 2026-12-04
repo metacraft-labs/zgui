@@ -278,6 +278,9 @@ fn items(clusters: &[Cluster], boxes: &[InlineBoxGeometry]) -> Vec<Item> {
     out
 }
 
+/// Each line's atomic inlines: a box's index and the advance before it on the line.
+type LineBoxes = Vec<Vec<(usize, f32)>>;
+
 /// Greedy line breaking: take a break at the last opportunity that still fits.
 ///
 /// The opportunities are the engine's: after a space, and before and after every atomic inline,
@@ -294,7 +297,7 @@ fn break_into_lines(
     clusters: &[Cluster],
     boxes: &[InlineBoxGeometry],
     request: &BreakRequest<'_>,
-) -> (Vec<(usize, usize)>, Vec<Vec<(usize, f32)>>) {
+) -> (Vec<(usize, usize)>, LineBoxes) {
     let wrapping = request
         .runs
         .first()

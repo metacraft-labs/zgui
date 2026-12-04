@@ -1,5 +1,8 @@
 //! One paragraph, ready to be laid out at whatever width a test proposes.
 
+// The harness is compiled into several test targets and only the protocol suite drives this part.
+#![allow(dead_code)]
+
 use std::sync::Arc;
 
 use zgui_geom::CssPx;

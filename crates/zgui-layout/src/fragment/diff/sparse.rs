@@ -147,7 +147,10 @@ pub(crate) struct ChildFold {
 /// The bands a non-empty ink reaches, or `None` when it spans too many.
 fn bands_of(ink: Rect<DevicePx, Device>) -> Option<core::ops::RangeInclusive<i64>> {
     if ink.is_empty() {
-        return Some(1..=0);
+        // An empty ink reaches no band: the empty range is the answer, not a mistake.
+        #[allow(clippy::reversed_empty_ranges)]
+        let none = 1..=0;
+        return Some(none);
     }
     let first = (ink.top().0 / BAND).floor() as i64;
     let last = (ink.bottom().0 / BAND).floor() as i64;
@@ -639,6 +642,11 @@ impl<D: super::FrameDirty> super::Pass<'_, '_, D> {
     ///
     /// `own_cursor` is where a child born before every sibling goes in painting order, and `after`
     /// the first order key painted after the box.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is a separate input of the full walk this replaces, which takes the same \
+                  ones; a struct holding them would have this one caller"
+    )]
     pub(super) fn visit_sparse(
         &mut self,
         key: BoxKey,
