@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use zgui_geom::CssPx;
 use zgui_interned::Ident;
-use zgui_text::{FaceQuery, FontSource};
+use zgui_text::{FaceId, FaceQuery, FontSource};
 use zgui_text_parley::{ColorSupport, Enumeration, FontSystem, FontSystemOptions};
 use zgui_text_style::{
     FamilyName, FontFamilyList, FontSlant, GenericFamily, LineHeight, TextStyle,
@@ -276,5 +276,139 @@ fn the_constructors_select_the_two_enumeration_modes() {
     assert_eq!(
         FontSystemOptions::default(),
         FontSystemOptions::registered_only()
+    );
+}
+
+/// The faces of the runs a one-line paragraph of `text` in `style` is drawn with, in order.
+fn drawn_faces(fonts: &Arc<FontSystem>, style: &TextStyle, text: &str) -> Vec<FaceId> {
+    use zgui_scene::PaintSlot;
+    use zgui_text::{BreakRequest, ParagraphContent, ParagraphShaper, StyledRun, TextMap};
+    use zgui_text_parley::Shaper;
+    use zgui_text_style::ParagraphStyle;
+
+    let mut shaper = Shaper::new(fonts.clone());
+    let paragraph = ParagraphStyle::initial();
+    let mut map = TextMap::new();
+    map.push(0..text.len(), 0, 0);
+    let runs = [StyledRun {
+        text: 0..text.len(),
+        style: Arc::new(style.clone()),
+        brush: PaintSlot(0),
+    }];
+    let content = ParagraphContent {
+        text,
+        map: &map,
+        runs: &runs,
+        boxes: &[],
+        paragraph: &paragraph,
+        scale: 1.0,
+    };
+    let mut shaped = shaper.shape(&content);
+    let _ = shaper.break_lines(&mut shaped, &BreakRequest::new(&content, None));
+    let mut faces = Vec::new();
+    shaper.visit_line(&shaped, 0, &mut |run| {
+        if !run.glyphs.is_empty() {
+            faces.push(run.face);
+        }
+    });
+    faces
+}
+
+/// The faces of [`with_an_emoji_family`]: the Latin text face and the Arabic face bound to
+/// `emoji`.
+struct EmojiFixture {
+    fonts: Arc<FontSystem>,
+    latin: FaceId,
+    emoji: FaceId,
+}
+
+/// A font system where the Latin face is the text fallback and the Arabic face, which draws the
+/// digits and no Latin letters, is bound to the `emoji` generic family.
+///
+/// This is the arrangement of a Linux host with a colour emoji face installed: its fontconfig
+/// binds `emoji` to that face, and the face also has glyphs for the digits, `#` and `*`.
+fn with_an_emoji_family() -> EmojiFixture {
+    let fonts = Arc::new(FontSystem::new(FontSystemOptions::registered_only()));
+    fonts
+        .register(support::face("NotoSans-Regular.ttf"), None)
+        .expect("the Latin face registers");
+    fonts
+        .register(support::face("NotoSansArabic-Regular.ttf"), None)
+        .expect("the Arabic face registers");
+    // Resolving each family by name gives the handles a shaped run reports for its faces.
+    let latin = fonts
+        .resolve(&FaceQuery::of(&asking_for(support::LATIN)))
+        .expect("the Latin face resolves");
+    let emoji = fonts
+        .resolve(&FaceQuery::of(&asking_for(support::ARABIC)))
+        .expect("the Arabic face resolves");
+    // The context shares the system's collection, so the bindings reach every later query.
+    let mut context = fonts.font_context();
+    let collection = &mut context.collection;
+    let latin_family = collection.family_id(support::LATIN).expect("registered");
+    let emoji_family = collection.family_id(support::ARABIC).expect("registered");
+    collection.set_generic_families(
+        fontique::GenericFamily::Emoji,
+        std::iter::once(emoji_family),
+    );
+    for script in [*b"Latn", *b"Zyyy"] {
+        collection.set_fallbacks(
+            fontique::FallbackKey::new(fontique::Script::from_bytes(script), None),
+            std::iter::once(latin_family),
+        );
+    }
+    EmojiFixture {
+        fonts,
+        latin,
+        emoji,
+    }
+}
+
+/// A plain digit in a family nobody provides is drawn in the face its letters fall back to.
+///
+/// The digits, `#` and `*` have the Unicode `Emoji` property, but their default presentation is
+/// text (UTS #51, <https://www.unicode.org/reports/tr51/#Presentation_Style>), and a browser
+/// draws them as text. When the shaper selected their font as an emoji, a family list that
+/// matched nothing drew the digits in the face bound to `emoji`, and `ch`, measured in the text
+/// fallback face, was not the width of a zero on the line.
+#[test]
+fn a_plain_digit_is_drawn_in_the_text_fallback_face() {
+    let EmojiFixture {
+        fonts,
+        latin,
+        emoji: _,
+    } = with_an_emoji_family();
+    let unavailable = asking_for("NoSuchFace");
+
+    assert_eq!(
+        fonts.resolve_for(&FaceQuery::of(&unavailable), '0'),
+        Some(latin),
+        "`ch` is measured in the text fallback face"
+    );
+    for text in ["nn00", "0000", "#1*", "n1\u{FE0E}"] {
+        assert_eq!(
+            drawn_faces(&fonts, &unavailable, text),
+            vec![latin],
+            "{text:?} is drawn in one run, in the face `ch` is measured in"
+        );
+    }
+}
+
+/// A digit followed by VS16 asks for emoji presentation, and it is drawn in the `emoji` family.
+///
+/// This is the control for the case above: the same digit selects the emoji face when the text
+/// asks for it.
+#[test]
+fn a_digit_with_an_emoji_variation_selector_is_drawn_as_an_emoji() {
+    let EmojiFixture {
+        fonts,
+        latin,
+        emoji,
+    } = with_an_emoji_family();
+    let unavailable = asking_for("NoSuchFace");
+    assert_eq!(
+        drawn_faces(&fonts, &unavailable, "n1\u{FE0F}"),
+        vec![latin, emoji],
+        "the letter as text, the digit and its selector as an emoji"
     );
 }

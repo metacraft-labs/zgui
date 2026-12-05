@@ -237,6 +237,7 @@ fn fill_cluster_in_place(
 
     let mut force_normalize = false;
     let mut is_emoji_or_pictograph = false;
+    let mut presentation = ClusterPresentation::default();
     let mut map_len: u8 = 0;
     let start = *code_unit_offset_in_string as u32;
 
@@ -247,6 +248,8 @@ fn fill_cluster_in_place(
         //  much as possible:
         //  https://github.com/conor-93/parley/blob/4637d826732a1a82bbb3c904c7f47a16a21cceec/parley/src/shape/mod.rs#L221-L269
         is_emoji_or_pictograph |= info.is_emoji_or_pictograph();
+        // ZGUI-PATCH: record what decides the cluster's presentation.
+        presentation.push(ch, is_emoji_or_pictograph);
         *code_unit_offset_in_string += ch.len_utf8();
 
         // TODO: Explore ignoring other modifiers in determining `contributes_to_shaping`:
@@ -281,11 +284,76 @@ fn fill_cluster_in_place(
 
     // Finalize cluster metadata
     let end = *code_unit_offset_in_string as u32;
-    char_cluster.is_emoji = is_emoji_or_pictograph;
+    // ZGUI-PATCH: only a cluster with emoji presentation selects its font as an emoji. Upstream
+    // used the `Emoji` property, which also holds the digits, `#` and `*`, and a plain digit was
+    // drawn in the emoji family.
+    char_cluster.is_emoji = presentation.is_emoji();
     char_cluster.map_len = map_len;
     char_cluster.start = start;
     char_cluster.end = end;
     char_cluster.force_normalize = force_normalize;
+}
+
+/// ZGUI-PATCH: the presentation of one grapheme cluster, as UTS #51 defines it.
+///
+/// <https://www.unicode.org/reports/tr51/#Presentation_Style>
+///
+/// A cluster has emoji presentation when it holds one of these:
+/// - a character with the `Emoji_Presentation` property, which the regional indicators and the
+///   skin tone modifiers also have, so a flag and a modifier sequence are emoji;
+/// - VS16 (U+FE0F) after an emoji character: an emoji presentation sequence or a keycap
+///   sequence;
+/// - ZWJ (U+200D) after an emoji character and before an `Extended_Pictographic` character: a
+///   ZWJ sequence.
+///
+/// VS15 (U+FE0E) asks for text presentation and cancels the first case. A character with text
+/// presentation by default and no VS16 after it is text: the digits, `#`, `*`, `©` and `™`
+/// select their font as the text around them does.
+#[derive(Default)]
+struct ClusterPresentation {
+    /// An `Emoji_Presentation` character is in the cluster.
+    emoji_default: bool,
+    /// VS16 follows an emoji character.
+    emoji_selector: bool,
+    /// VS15 is in the cluster.
+    text_selector: bool,
+    /// ZWJ joins an emoji character to an `Extended_Pictographic` character.
+    zwj_sequence: bool,
+    /// The previous character is a ZWJ after an emoji character.
+    after_zwj: bool,
+}
+
+impl ClusterPresentation {
+    const VS15: char = '\u{FE0E}';
+    const VS16: char = '\u{FE0F}';
+    const ZWJ: char = '\u{200D}';
+
+    /// Adds the next character of the cluster. `emoji_so_far` tells whether this character or one
+    /// before it in the cluster has the `Emoji` or the `Extended_Pictographic` property.
+    fn push(&mut self, ch: char, emoji_so_far: bool) {
+        use icu_properties::CodePointSetData;
+        use icu_properties::props::{EmojiPresentation, ExtendedPictographic};
+
+        match ch {
+            Self::VS16 => self.emoji_selector |= emoji_so_far,
+            Self::VS15 => self.text_selector = true,
+            Self::ZWJ => {}
+            // The property lookups are only necessary for a cluster that holds an emoji
+            // character, and most text holds none.
+            _ if emoji_so_far => {
+                self.emoji_default |= CodePointSetData::new::<EmojiPresentation>().contains(ch);
+                self.zwj_sequence |=
+                    self.after_zwj && CodePointSetData::new::<ExtendedPictographic>().contains(ch);
+            }
+            _ => {}
+        }
+        self.after_zwj = ch == Self::ZWJ && emoji_so_far;
+    }
+
+    /// Whether the cluster selects its font as an emoji.
+    fn is_emoji(&self) -> bool {
+        self.emoji_selector || self.zwj_sequence || (self.emoji_default && !self.text_selector)
+    }
 }
 
 fn shape_item<'a, B: Brush>(

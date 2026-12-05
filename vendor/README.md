@@ -24,8 +24,9 @@ fontique = { git = "https://github.com/zortax/zgui", tag = "v0.1.0" }
 Upstream clears a collection's query state when a query starts and again when it ends, and parley
 starts one query per paragraph. For a generic family such as `sans-serif`, which a system
 collection resolves to some two hundred families, every paragraph then rebuilt that list, and
-every digit, which parley shapes as a possible emoji, rebuilt it again with the emoji families
-appended. The state now outlives the query:
+every emoji rebuilt it again with the emoji families appended. Upstream parley also selects the
+font of every digit as an emoji (see "Emoji presentation" under parley below). The state now
+outlives the query:
 
 - the current family list and the last three are kept with the families and faces they loaded,
   and a `set_families` call that repeats one of them reuses it;
@@ -139,3 +140,22 @@ at the start of a line.
 `zgui-text-parley`'s `reach` does not model the edge sides: a paragraph where a start edge leads
 into a word or a box, or an end edge follows a box, breaks in the engine on each pass.
 `crates/zgui-text-parley/tests/line_ends.rs` pins these against Chromium.
+
+### Emoji presentation (`shape/mod.rs`)
+
+Upstream selects the font of a cluster as an emoji, with the `emoji` generic family after the
+cluster's own families, when one of its characters has the Unicode `Emoji` or
+`Extended_Pictographic` property. `Emoji` also holds the digits, `#` and `*`, and characters such
+as `©` and `™`, whose default presentation is text. On a host where `emoji` resolves to a colour
+emoji face, a digit in a family list that matched nothing was drawn in that face, and `ch`, which
+is measured in the text fallback face, was not the width of a zero on the line.
+
+A cluster now selects its font as an emoji only when it has emoji presentation, as UTS #51
+defines it (<https://www.unicode.org/reports/tr51/#Presentation_Style>): it holds an
+`Emoji_Presentation` character with no VS15 after it, VS16 after an emoji character (this
+includes a keycap sequence), or a ZWJ between an emoji character and an `Extended_Pictographic`
+character. A regional indicator pair and an emoji modifier sequence hold `Emoji_Presentation`
+characters. Browsers draw a plain digit as text too. The variation selector is still left out of
+the font's coverage check as upstream does. `crates/zgui-text-parley/tests/fonts.rs`
+(`a_plain_digit_is_drawn_in_the_text_fallback_face`,
+`a_digit_with_an_emoji_variation_selector_is_drawn_as_an_emoji`) pins both sides.
